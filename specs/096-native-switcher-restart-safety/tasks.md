@@ -8,4 +8,4 @@
 - [x] R006: Evidencia, bitácora, roadmap y prompt con resultados reales.
 
 Seguimiento posterior: D+1 bajo calor diurno y causa física M26 aún abiertos.
-Commit/push096 manuales; no autorizados por el cierre específico de094.
+Cierre software publicado el16/11 por autorización específica del operador:3028a18; documentación145661a. Seguimiento D+1 y causa física permanecen abiertos y no impiden la corrección independiente de notificaciones097.

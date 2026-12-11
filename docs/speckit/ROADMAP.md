@@ -1,6 +1,6 @@
 # Backlog y prioridades
 
-> Tipo: planificación vigente · Revisión: 2026-11-16.
+> Tipo: planificación vigente · Revisión: 2026-12-10.
 
 La feature activa se determina mediante [.specify/feature.json](../../.specify/feature.json).
 La secuencia y los gates están en [SPEC_PROGRAM](SPEC_PROGRAM.md); las ventanas en
@@ -8,12 +8,14 @@ La secuencia y los gates están en [SPEC_PROGRAM](SPEC_PROGRAM.md); las ventanas
 
 ## Estado documentado
 
-| Paquete | Estado al corte 16/11/2026 |
+| Paquete | Estado al corte 10/12/2026 |
 |---|---|
 | 093 | Publicada como `0695385` |
 | 094 | Publicada como `a8ce841`; respaldo automático de 03:00 verificado |
 | 096 | Publicada como `3028a18`, desplegada y observada 660.1 s; D+1 pendiente |
-| 095 | Planificada, analítica y sin activación; espera el cierre 096 |
+| 097 | Publicada como `f9e907b`; gate técnico y entrega observada |
+| 095 | Análisis local de 24 h/7/30 d; faltan series físicas y de pool |
+| 098 | [Entrega offline](../audit/HASHRATE_SHADOW_20261210_098.md); falta captura física, sin cambios de perfiles ni despliegue |
 
 El [corte de producción](../operations/PRODUCTION_BASELINE.md) centraliza números,
 techos y límites. La secuencia 096 antes de 095 responde al incidente de planta y
@@ -26,13 +28,22 @@ no altera la numeración histórica de las specs.
 | OP-01 | P0 | Diagnosticar los chain breaks físicos de M26 y validar su contención a 2300 W | Registro de fuenteAC / PSU / conexiones y ventana sostenida; sin inferirAC desdeDC |
 | OP-02 | P0 | Completar observación D+1 del arreglo 096 bajo calor diurno | Historial continuo, temperaturas, placas, intervenciones y TH efectivos |
 | DATA-01 | P1 | Definir capacidad y retención de backups | Dry-run revisado y conservación de generaciones verificadas; sin borrado automático habilitado por esta edición |
-| PERF-01 | P1 | Ejecutar el análisis 095 después del cierre 096 | Exposición normalizada, downtime, TH efectivos, costos y datos AC; fase de solo lectura |
+| PERF-01 | P1 | 095: análisis local ejecutado; falta instrumentación y evidencia de pool | [Informe 24 h / 7 / 30 días](../audit/HASHRATE_HISTORY_20261210_095.md); AC/ambiente sincronizados y dificultad por worker pendientes |
+| PERF-02 | P1 | 098: importador offline listo; revisar primera captura E2 y la retención de [transiciones nativas](../audit/VNISH_TRANSITIONS_20261210_098.md) | Series AC/térmicas alineadas y día/noche según el [protocolo](../operations/ELEVATOR_2_MEASUREMENT.md); sin actuadores |
+| PERF-03 | P2 | 099: piloto individual dentro de los techos vigentes, bloqueado hasta 095/098 y validación física | Mejora de TH efectivos sin degradación eléctrica/térmica, de estabilidad ni del equipo vecino |
 | INFRA-01 | P2 | Revalidar el stack opcional de observabilidad | Dockerfile y publicación de puertos contrastados; no certificar stack por mera presencia de manifiestos |
 
 Los incidentes P0/P1 interrumpen la expansión de funcionalidades. Mantener las
 protecciones, la regulación nativa y la separación de diagnósticos y actuaciones.
 Una entrega de Telegram con respuesta perdida todavía puede duplicar un aviso;
 no se afirma una garantía exactamente-una-vez ni un outbox persistente.
+
+Corte complementario del 10/12/2026: [auditoría de rendimiento](../audit/HASHRATE_AUDIT_20261210.md).
+Prioridad: recuperar tiempo en tiers ya alcanzados por M23/M24, investigar M25/M26
+y los reinicios correlacionados. No equivale a aprobación para elevar techos.
+
+097, [gate técnico 8/8 y entrega observada](../audit/STABILIZATION_REPORT_20261210_097.md),
+se publicó sin nueva recarga. 095 y 098 analizaron evidencia sin activar otro runtime.
 
 ## Reglas de actualización
 

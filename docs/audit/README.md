@@ -16,6 +16,12 @@ Cada informe describe su propia ventana. Una corrección posterior no borra el r
 
 | Informe | Uso |
 |---|---|
+| [HASHRATE_HISTORY_20261210_095](HASHRATE_HISTORY_20261210_095.md) | Análisis histórico por minero, elevador y flota; cobertura y datos faltantes |
+| [HASHRATE_SHADOW_20261210_098](HASHRATE_SHADOW_20261210_098.md) | Diagnóstico M23/M24, replay de meta/techo y protocolo de medición E2 |
+| [VNISH_TRANSITIONS_20261210_098](VNISH_TRANSITIONS_20261210_098.md) | Cambios de preset nativos M23/M24 contrastados con potencia y hashrate |
+| [STABILIZATION_REPORT_20261210_098](STABILIZATION_REPORT_20261210_098.md) | Gate de entrega offline y salud de servicio/flota, sin recarga |
+| [STABILIZATION_REPORT_20261210_097](STABILIZATION_REPORT_20261210_097.md) | Gate técnico y entrega observada; 097 publicada como `f9e907b` |
+| [HASHRATE_AUDIT_20261210](HASHRATE_AUDIT_20261210.md) | Corte local de producción efectiva, temperatura, configuración y candidatos; sin cambios de planta |
 | [STABILIZATION_REPORT_20261116_RESTART_SAFETY](STABILIZATION_REPORT_20261116_RESTART_SAFETY.md) | Evidencia o análisis fechado; revisar límites del documento |
 | [STABILIZATION_REPORT_20261115_MESSAGING](STABILIZATION_REPORT_20261115_MESSAGING.md) | Evidencia o análisis fechado; revisar límites del documento |
 | [STABILIZATION_REPORT_20261115_BACKUP](STABILIZATION_REPORT_20261115_BACKUP.md) | Evidencia o análisis fechado; revisar límites del documento |

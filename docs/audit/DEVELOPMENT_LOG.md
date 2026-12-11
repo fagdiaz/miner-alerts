@@ -1,8 +1,55 @@
+## [2026-12-10] Cierre técnico 098 — entrega offline
+
+Preflight 8/8; 1733 pruebas y 75 subpruebas aprobadas. MinerAlerts Running
+con heartbeat fresco; 4/4 mineros en mining sin flags pendientes. No se
+recargó el servicio porque el paquete no modifica lo que ejecuta.
+Ver [reporte de estabilización](STABILIZATION_REPORT_20261210_098.md).
+Captura física E2 y atribución todavía pendientes; piloto 099 bloqueado.
+
+## [2026-12-10] Importación offline E2 y transiciones nativas 098
+
+Importador CSV de tendencias/eventos cruzado contra EventStore de solo
+lectura, con casos sintéticos y 70 pruebas focales aprobadas. No se encontró
+captura física real. Logs de M23/M24 confirmaron bajadas térmicas y subidas
+a tiers altos; el parser persistente no reconoce aún esas líneas. Ver
+[transiciones nativas](VNISH_TRANSITIONS_20261210_098.md) y [evidencia 098](../../specs/098-vnish-headroom-evidence/evidence.md).
+Sin cambios en el runtime, perfiles ni configuración; sin commit.
+
+## [2026-12-10] Diagnóstico 098 en sombra y protocolo de medición de E2
+
+Confirmados por VNish: M23 tiene meta local 2700 W vs. techo nativo 2500 W;
+M24 no tiene ese desajuste. Ambos minaban sin reinicio pendiente. Siete casos
+de replay en memoria y 79 pruebas focales aprobados. Se definieron captura
+AC de entrada/salida y temperatura de E2, sin telemetría física todavía.
+Ver [evidencia 098](HASHRATE_SHADOW_20261210_098.md). Sin cambios de perfiles,
+configuración, código, ni recarga. 098 sigue en sombra; 099 bloqueada.
+
 ## [2026-12-10] Cierre tecnico 097
 
 Preflight 8/8, 1712 pruebas y 75 subpruebas, cuatro mineros accesibles.
 23 slots confirmados y 669 rutinas consolidadas. Ver
 [informe 097](STABILIZATION_REPORT_20261210_097.md). Sin recarga ni cambios de perfiles.
+
+Publicado como `f9e907b`; solo 097, árbol local y upstream 0/0 tras el push.
+
+## [2026-12-10] Gate técnico 097 y análisis de producción 095
+
+097: preflight 8/8 (1712 pruebas + 75 subpruebas), SCM/fleet 4/4, 23 slots
+confirmados y 669 rutinas consolidadas en fechas completas. Ver
+[informe 097](STABILIZATION_REPORT_20261210_097.md). Publicación manual pendiente.
+095: análisis 24 h/7/30 d en SQLite de solo lectura y contraste con backup
+verificado; E2, 11 episodios emparejados en 7 d. Ver [informe 095](HASHRATE_HISTORY_20261210_095.md).
+Sin series AC/ambiente o trabajo de pool; pendientes externos. No se cambió
+feature activa, código, configuración, perfiles, ni se reinició el servicio.
+
+## [2026-12-10] Auditoría de rendimiento — diseño 095 / 098 / 099
+
+Consulta de solo lectura del EventStore local, config proyectada y estado del
+monitor. Se documentaron TH efectivos, telemetría térmica, discrepancias de metas
+M23/M26 y reinicios correlacionados. Ver [corte y método](HASHRATE_AUDIT_20261210.md).
+095 ampliada; 098 en diseño de observabilidad/sombra; 099 bloqueada por evidencia
+física, cierre previo y aprobación. 097 sigue activa; sin cambios de código,
+configuración, servicio, firmware ni cierre de producción.
 
 ## [2026-11-16] Spec 097 — Telegram orientado a intervención y resumen 22:00 cargado
 

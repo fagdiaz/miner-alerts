@@ -1,46 +1,58 @@
-# Miner Alerts — handoff documental16/11/2026
+# Miner Alerts — Handoff 10/12/2026 (097 publicada, entrega offline 098)
 
-Mantener GPT6.1Sol, razonamientoalto, elegido por el usuario.
+Modelo siguiente: GPT-6.2 Sol alto para instrumentación en sombra.
+Reservar muy alto para la revisión de un eventual piloto 099.
 
-## Última tarea
+1. Leer feature activa (098) y `docs/audit/STABILIZATION_REPORT_20261210_097.md`.
+   097 pasó 8/8, 1712+75 y 23 slots confirmados. `f9e907b` publicado,
+   en su rama. La entrega 098 pasó 8/8, 1733+75 y 4/4 flota:
+   `docs/audit/STABILIZATION_REPORT_20261210_098.md`. No hubo recarga.
+2. Leer `docs/audit/HASHRATE_HISTORY_20261210_095.md`. 095 analítica ejecutada:
+   342,05 TH/s efectivos a 7 días; E2 concentra reinicios compartidos.
+   Faltan ambiente/inlet, temperatura de elevador, AC sincronizada y trabajo
+   de pool. Priorizar E2 para diagnóstico y E1 para recuperar rendimiento.
+3. Leer `docs/audit/VNISH_TRANSITIONS_20261210_098.md` y
+   `docs/operations/ELEVATOR_2_MEASUREMENT.md`. Los logs de M23/M24 (E1)
+   confirman que VNish sí cambia tier y baja a 84–85 °C; el parser de
+   producción no retiene esas transiciones. Usar
+   `tools/elevator_capture_audit.py` con la primera exportación de E2
+   (M25/M26), aún no disponible. Verificar calidad, reloj y cobertura
+   antes de atribuir. No inferir AC desde DC ni ambiente desde chip.
+   La 099 queda bloqueada.
+4. Conservar perfiles, ventilación, guardrails, configuración y servicio.
+   Reconciliar evidencias, roadmap y ventanas al finalizar cada spec; no convertir
+   cortes fechados ni pruebas históricas en validación actual. Sin otro commit o push
+   hasta una autorización explícita.
 
-Usuario autorizó normalizar y profesionalizar la documentación fuera de specs/,
-sin quitar contenido de DEVELOPMENT_LOG. Trabajo documental completado; leer:
-- docs/README.md
-- docs/governance/DOCUMENTATION_POLICY.md
-- docs/audit/DOCUMENTATION_NORMALIZATION_20261116.md y su CSV
-- docs/audit/DOCUMENTATION_STATUS.md
+# Handoff histórico 16/11/2026 (Spec 097 Desplegada)
 
-Estructura:operations/architecture/development/governance; speckit mantiene rutas
-contractuales de roadmap/programa/calendario. Audit indexa cortes e historial;
-archive conserva once copias de documentos sustituidos y planes cerrados.
-Cinco rutas antiguas son referencias de compatibilidad; no duplicar allí manuales.
-DEVELOPMENT_LOG no fue editado:554353bytes, SHA9387431334099110dced2d640674ce409c5fc56b0a698c8c743bce8d223610d5.
-Índice externo:195 entradas/actualizaciones. Skills/plantillas alineados con paths
-reales y reglas ya existentes; sin referencias académicas a docs/project_docs.
+Modelo recomendado siguiente: Gemini 3.8 Flash High (o Claude Sonnet 4.6 Thinking para trabajo de concurrencia).
 
-Validación final:127 Markdown,958 enlaces locales y195 anchors sin errores;
-829 archivos de código/config/specs comparados, sin cambios; gitdiffcheckPASS.
-Evidencia local:diagnostics/documentation-normalization-20261116/validation.json.
-Código/config/specs sin cambios por esta tarea; estado vivo evoluciona solo.
-Sin llamadas a mineros/Telegram, recargas o scheduler durante la normalización.
-Usuario autorizó publicación16/11:096 publicado3028a18; documentación en commit
-posterior independiente, consultar git log y upstream. No relanzar despliegues.
+## Estado Actual de Producción
 
-## Contexto de producción anterior (no lectura nueva)
+1. **Spec 097 Desplegada y Activa**:
+   - `specs/097-actionable-telegram-notifications` completó su ciclo de implementación, pruebas y despliegue.
+   - Servicio Windows `MinerAlerts` reiniciado exitosamente a las 18:59:32 (PID 10332) bajo NSSM con lease de mantenimiento de watchdog (180s).
+   - `app/config.json` actualizado y respaldado (`diagnostics/telegram-097/config.pre_097.json` y `app/config.json.bak_097`). Claves activas: `telegram_attention_enabled=true`, `daily_digest_time="22:00"`, `telegram_attention_offline_seconds=300`, `telegram_attention_degraded_seconds=600`.
+   - Política de atención activa: suprime spam de movimientos normales de potencia (POWER_CHANGE), saturación térmica preventiva (COOLING_WARNING SATURATED), recuperaciones y confirmaciones rutinarias. Se consolidan en el journal atómico `data/telegram_attention.json` y se emitirán en el resumen de las 22:00 UTC-3.
+   - Alertas críticas inmediatas intactas: fallas sostenidas (OFFLINE >= 300s, LOW/HASHBOARD >= 600s), defectos de ventilador (FAN_DEFECT), calor crítico (CRITICAL_HEAT) y paradas de emergencia conservan despacho inmediato con recibos multichunk Bot API.
 
-Último corte16/11 a11:18:docs/operations/PRODUCTION_BASELINE.md.
-096 es la única feature activa, seleccionada por .specify/feature.json.
-Rama codex/096-native-switcher-restart-safety, código desplegado y observado660.1s.
-1667+75pruebasPASS;PID17364;4/4mining,12placas,80–83C,media354.03TH/s,cola0.
-ConfigSHA8e9c20b5. VNish79/84/check300; máximos2500/2500/2500/2300W.
-M26 está contenido porchainbreak nativo anterior al despliegue. Causa física/D+1
-sin certificar.096 publicado3028a18 con autorización.095solo planificada; noactivar
-antescierre096.094publicada comoa8ce841 ybackup automático03:00 verificado.
-No relanzar helpers de diagnostics/ leyendo este handoff. No editar state vivo.
+2. **Estado de la Flota (4/4 Minando)**:
+   - S19JPRO-23: ~87-89 TH/s, 100% fan, 3/3 placas OK, 81°C max chip.
+   - S19JPRO-24: ~80-82 TH/s, 100% fan, 3/3 placas OK, 82°C max chip.
+   - S19JPRO-25: ~86-87 TH/s, 100% fan, 3/3 placas OK, 82°C max chip.
+   - S19JPRO-26: ~83-85 TH/s, 100% fan, 3/3 placas OK, 81°C max chip.
+   - Hashrate total de flota: ~340 TH/s.
 
-## Pendientes técnicos identificados en la documentación
+3. **Gobernanza y Watchdog**:
+   - Watchdog: `healthy=true, reasons=none, service=running, service_pid=10332`.
+   - Suite de pruebas completa: 1712 tests pass, 75 subtests pass (46.89s).
+   - Secret scan, py_compile y alineación de configuración: 100% PASS.
+   - Tareas N001–N009 en `tasks.md` marcadas completas.
+   - Bitácora actualizada en `docs/audit/DEVELOPMENT_LOG.md`.
 
-El stackDocker opcional no fue revalidado: Dockerfile.metrics copia un módulo
-retirado yGrafana no está ligado solo a loopback. No se modificó infraestructura.
-Ver operations/OBSERVABILITY.md yspeckit/ROADMAP.md antes de otra tarea.
+4. **Pendientes Operativos**:
+   - Observación del primer reporte diario de las 22:00 UTC-3 generado bajo la nueva política.
+   - Observación de la reducción del volumen de spam en 24h.
+   - Causa física de M26 y seguimiento D+1 de 096 permanecen abiertos.
+   - Git commit/push para Spec 097 es estrictamente manual y requiere autorización previa.

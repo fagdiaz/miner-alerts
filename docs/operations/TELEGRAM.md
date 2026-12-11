@@ -69,3 +69,27 @@ La columna de efecto es conservadora y no sustituye la revisiÃ³n de subcomando
 Las respuestas a comandos y las alertas tienen contratos de entrega distintos. Conservar confirmaciones de envÃ­o, razones de supresiÃ³n y lÃ­mites de cola; no silenciar avisos legÃ­timos para ocultar inestabilidad. La respuesta perdida puede duplicar un aviso: no se afirma exactly-once ni un outbox persistente.
 
 Consultar [RUNBOOK](RUNBOOK.md) para incidentes de entrega y [configuraciÃ³n](CONFIGURATION.md) para las claves de transporte y dedupe.
+
+## Política de atención (097)
+
+Con `telegram_attention_enabled=true`, los ajustes normales de potencia, la saturación dentro de la banda nativa, recuperaciones y confirmaciones de automatismos se consolidan. Logs y EventStore conservan los hechos; no se apaga la supervisión ni se cambian los controles de minado.
+
+| Situación | Aviso |
+|---|---|
+| OFFLINE continuo | Intervención tras 300 s |
+| LOW/HASHBOARD continuo, aunque alterne | Intervención tras 600 s |
+| Ventilador defectuoso o calor crítico | Urgente, separado del enfriamiento preventivo |
+| Pausa/downstep térmico de emergencia, protección fallida, reinicios correlacionados | Se conserva salida inmediata |
+| Problema ya avisado y persistente | Recordatorio como máximo cada 6 h; una escalada o incidente nuevo tiene identidad propia |
+| Comandos y botones | Responden siempre por su vía habitual |
+| Tipo de alerta desconocido o journal no confiable | Se conserva envío; nunca se descarta por una clasificación de texto |
+
+Una recuperación requiere 120 s sanos continuos para cerrar el episodio. Startup grace no borra un incidente previo; mantenimiento y snooze se respetan. Datos faltantes no cuentan como continuidad de falla.
+
+El resumen único se programa a las **22:00, UTC-3**, sobre las últimas 24 h: problemas actuales, inspecciones por reinicios inesperados repetidos, producción según muestras, recuperaciones/ajustes registrados y respaldo. No presume una capacidad nominal de 400 TH/s ni 100% de salud cuando faltan datos. El historial de avisos de la política nueva se acumula desde su activación.
+
+La cola no equivale a entrega: digest e incidentes con recibo se confirman solo después de que Telegram acepte todos sus fragmentos. Fallos dejan el envío pendiente, con reintento acotado de cinco minutos en incidentes y reporte. Una respuesta perdida puede causar duplicado; no hay garantía exactamente-una-vez. Las confirmaciones no afectan state.json desde el hilo de envío.
+
+El journal privado `telegram_attention.json` se guarda junto al EventStore, con reemplazo atómico y lock propio. No contiene tokens ni texto del chat. Conservarlo en una recarga para evitar repeticiones. Para revertir la política, desactivar `telegram_attention_enabled` y recargar solo el monitor; los controles térmicos y reinicios no dependen de esta opción.
+
+El watchdog independiente mantiene las alertas reales de pérdida de supervisión. Toda recarga planificada usa lease de mantenimiento y verificación posterior, para evitar avisos transitorios por la propia recarga.

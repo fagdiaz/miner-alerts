@@ -814,7 +814,7 @@ class PostTickHook(SupervisoryHook):
         first_tick = tick_data.get("first_tick", False)
 
         daily_digest_enabled = bool(config.get("daily_digest_enabled", True))
-        daily_digest_time = str(config.get("daily_digest_time", "08:00"))
+        daily_digest_time = str(config.get("daily_digest_time", "22:00"))
 
         if daily_digest_enabled and not first_tick and ((not qa_mode) or qa_notify):
             ar_now = argentina_now()
@@ -828,36 +828,39 @@ class PostTickHook(SupervisoryHook):
                 try:
                     db_p = resolve_db_path(config)
                     b_root = config.get("backup_root", "backups")
-                    with state_lock:
-                        digest_metrics = fetch_daily_digest_metrics(
-                            db_path=db_p,
-                            miners=miners,
-                            now_ts=now_ts,
-                            backup_root=b_root,
-                            backup_config=config,
-                            states=states,
-                        )
                     today_ar_str = ar_now.strftime("%Y-%m-%d")
-                    digest_msg = format_daily_digest(digest_metrics, date_str=ar_now.strftime("%d/%m/%Y"))
-                    send_telegram(
-                        bot_token,
-                        str(chat_id),
-                        digest_msg,
-                        "DIGEST",
-                        "scheduled_daily_digest",
-                    )
-                    if _LAST_DAILY_DIGEST_DATE and today_ar_str in _LAST_DAILY_DIGEST_DATE:
-                        _LAST_DAILY_DIGEST_DATE = f"{_LAST_DAILY_DIGEST_DATE},{due_slot}"
-                    else:
-                        _LAST_DAILY_DIGEST_DATE = due_slot
-                    log(f"DAILY_DIGEST_SENT slot={due_slot} date={today_ar_str} time={daily_digest_time}")
-                    if context.state_manager is not None:
+                    import copy
+                    from app.telegram.attention import get_delivery_journal
+                    journal = get_delivery_journal(config)
+                    receipt_key = f"digest:{due_slot}"
+                    if journal.delivered(receipt_key):
+                        # Only the monitor thread updates shared state / state.json.
+                        if _LAST_DAILY_DIGEST_DATE and today_ar_str in _LAST_DAILY_DIGEST_DATE:
+                            _LAST_DAILY_DIGEST_DATE = f"{_LAST_DAILY_DIGEST_DATE},{due_slot}"
+                        else:
+                            _LAST_DAILY_DIGEST_DATE = due_slot
                         context.last_daily_digest_date = _LAST_DAILY_DIGEST_DATE
                         from app.core.state_manager import set_last_daily_digest_date
                         set_last_daily_digest_date(_LAST_DAILY_DIGEST_DATE)
-                        last_update_id_ref = tick_data.get("last_update_id_ref", {})
-                        last_update_id = last_update_id_ref.get("value") if last_update_id_ref else None
-                        context.state_manager.save(states, last_update_id, _LAST_DAILY_DIGEST_DATE)
+                        if context.state_manager is not None:
+                            last_update_id_ref = tick_data.get("last_update_id_ref", {})
+                            last_update_id = last_update_id_ref.get("value") if last_update_id_ref else None
+                            context.state_manager.save(states, last_update_id, _LAST_DAILY_DIGEST_DATE)
+                        log(f"DAILY_DIGEST_CONFIRMED slot={due_slot}")
+                    elif journal.reserve(receipt_key, now_ts, repeat_after=172800):
+                        with state_lock:
+                            digest_states = {key: copy.copy(value) for key, value in states.items()}
+                        digest_metrics = fetch_daily_digest_metrics(
+                            db_path=db_p, miners=miners, now_ts=now_ts,
+                            backup_root=b_root, backup_config=config, states=digest_states,
+                        )
+                        digest_metrics["attention_summary"] = journal.summary(now_ts)
+                        digest_msg = format_daily_digest(digest_metrics, date_str=ar_now.strftime("%d/%m/%Y"))
+                        def receipt(success: bool, key: str = receipt_key, store: Any = journal) -> None:
+                            store.receipt(key, success, time.time())
+                        send_telegram(bot_token, str(chat_id), digest_msg, "DIGEST", "scheduled_daily_digest",
+                                      delivery_callback=receipt)
+                        log(f"DAILY_DIGEST_QUEUED slot={due_slot} time={daily_digest_time}")
                 except Exception as exc:
                     log(f"DAILY_DIGEST_ERR exc={exc}")
 

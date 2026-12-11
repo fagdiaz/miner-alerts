@@ -263,7 +263,7 @@ class TestDailyDigestMetricsAndFormatting(unittest.TestCase):
 
         formatted = format_daily_digest(metrics, date_str="08/09/2026")
         self.assertIn("202.0 TH/s", formatted)
-        self.assertIn("1 anomalías", formatted)
+        self.assertIn("1 registros", formatted)
         self.assertIn("J/TH", formatted)
 
     def test_format_daily_digest_with_degraded_sensors(self):

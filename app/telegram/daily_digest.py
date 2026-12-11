@@ -107,8 +107,8 @@ def fetch_daily_digest_metrics(
         "window_start_ts": start_ts,
         "window_end_ts": curr_ts,
         "total_samples": 0,
-        "fleet_uptime_pct": 100.0,
-        "active_miners_count": total_miners_count,
+        "fleet_uptime_pct": None,
+        "active_miners_count": 0,
         "total_miners_count": total_miners_count,
         "avg_hashrate_ths": 0.0,
         "nominal_hashrate_ths": nominal_ths_total,
@@ -121,17 +121,36 @@ def fetch_daily_digest_metrics(
         "restarts_detected_24h": 0,
         "backup_status": backup_health,
         "snoozed_miners": [],
+        "operator_actions": [],
+        "planned_actions": [],
+        "data_status": "unavailable",
+        "current_health_verified": False,
+        "shares_verified": False,
     }
 
     # Identify currently snoozed miners
     if states:
         from app.telegram.snooze import is_miner_snoozed
+        res["current_health_verified"] = len(states) >= len(miners)
         for m in miners:
-            key = f"{m['name']}|{m['host']}:{m['port']}"
+            key = f"{m['name']}|{m['host']}:{m.get('port', 4028)}"
             st = states.get(key)
+            if st is None or getattr(st, "state", None) not in {"OK", "LOW", "HASHBOARD", "OFFLINE"}:
+                res["current_health_verified"] = False
             if is_miner_snoozed(st, curr_ts):
                 disp_n = m["name"].replace("S19JPRO-", "").replace("s19jpro-", "")
                 res["snoozed_miners"].append(disp_n)
+            elif st is not None:
+                status = getattr(st, "state", None)
+                if status in {"LOW", "HASHBOARD", "OFFLINE"}:
+                    res["operator_actions"].append(
+                        f"{m['name']}: {status} actual. Revisar /why y logs VNish; verificar alimentación/conexiones si persiste."
+                    )
+                temperature = getattr(st, "last_max_chip_temp", None)
+                if temperature is not None and temperature >= 84.5:
+                    res["operator_actions"].append(
+                        f"{m['name']}: {temperature:.1f}°C. Revisar ventiladores y flujo de aire; no forzar potencia."
+                    )
 
     db_p = Path(db_path).expanduser()
     if not db_p.is_absolute() and not db_p.exists():
@@ -166,6 +185,7 @@ def fetch_daily_digest_metrics(
             res["total_samples"] = row[0]
             ok_samples = row[1]
             res["fleet_uptime_pct"] = (ok_samples / row[0]) * 100.0
+            res["data_status"] = "available"
 
         # 2. Average hashrate per miner in 24h
         execute_readonly_with_retry(
@@ -173,7 +193,7 @@ def fetch_daily_digest_metrics(
             """
             SELECT miner_name, avg(rate_ths)
             FROM telemetry_samples
-            WHERE observed_ts >= ? AND observed_ts <= ? AND rate_ths IS NOT NULL AND rate_ths > 0
+            WHERE observed_ts >= ? AND observed_ts <= ? AND rate_ths IS NOT NULL
             GROUP BY miner_name
             """,
             (start_ts, curr_ts),
@@ -221,6 +241,7 @@ def fetch_daily_digest_metrics(
         res["hw_errors_delta"] = total_hw
 
         if (total_acc + total_rej) > 0:
+            res["shares_verified"] = True
             res["shares_accepted_pct"] = (total_acc / (total_acc + total_rej)) * 100.0
             res["shares_rejected_pct"] = (total_rej / (total_acc + total_rej)) * 100.0
 
@@ -248,6 +269,18 @@ def fetch_daily_digest_metrics(
             (start_ts, curr_ts),
         )
         res["restarts_detected_24h"] = cursor.fetchone()[0]
+        execute_readonly_with_retry(
+            cursor,
+            "SELECT miner_name, count(*) FROM operational_events "
+            "WHERE occurred_ts >= ? AND occurred_ts <= ? AND event_type = 'restart_detected' "
+            "AND (classification IS NULL OR classification NOT LIKE 'expected%') "
+            "GROUP BY miner_name HAVING count(*) >= 3 ORDER BY count(*) DESC LIMIT 8",
+            (start_ts, curr_ts),
+        )
+        for miner_name, count in cursor.fetchall():
+            res["planned_actions"].append(
+                f"{miner_name or 'Equipo sin identificar'}: {count} reinicios en24h. Revisar logs VNish, PSU y conexiones; causa física sin confirmar."
+            )
 
         # 6. Reboots executed in 24h
         execute_readonly_with_retry(
@@ -318,7 +351,7 @@ def fetch_daily_digest_metrics(
             pass
 
     except Exception:
-        pass
+        res["data_status"] = "partial" if res["total_samples"] else "unavailable"
     finally:
         if conn is not None:
             try:
@@ -335,12 +368,11 @@ def format_daily_digest(metrics: Dict[str, Any], date_str: Optional[str] = None)
         dt = datetime.datetime.now(ARGENTINA_TZ)
         date_str = dt.strftime("%d/%m/%Y")
 
-    uptime_pct = metrics.get("fleet_uptime_pct", 100.0)
+    uptime_pct = metrics.get("fleet_uptime_pct")
     active_m = metrics.get("active_miners_count", 0)
     total_m = metrics.get("total_miners_count", 0)
 
     avg_ths = metrics.get("avg_hashrate_ths", 0.0)
-    nom_ths = metrics.get("nominal_hashrate_ths", 0.0)
 
     eff = metrics.get("avg_efficiency_j_th")
     if eff is not None and eff > 0:
@@ -379,20 +411,45 @@ def format_daily_digest(metrics: Dict[str, Any], date_str: Optional[str] = None)
     if visible_line_width(header) > 32:
         header = f"☀️ *Reporte Diario*\n  ({date_str})"
 
+    uptime_text = f"{uptime_pct:.1f}%" if uptime_pct is not None else "N/D (sin muestras)"
     lines = [
         header,
         MOBILE_CARD_SEPARATOR,
-        f"• Uptime Flota: {uptime_pct:.1f}%",
-        f"  ({active_m}/{total_m} mineros OK)",
+        "Últimas24h · hora argentina",
+    ]
+    actions = metrics.get("operator_actions", [])
+    planned = metrics.get("planned_actions", [])
+    lines.append("🔴 Requiere tu revisión:" if actions else "✅ Sin fallas actuales registradas" if metrics.get("current_health_verified") else "⚠️ Salud actual no verificada")
+    for item in actions[:8]:
+        lines.extend(wrap_mobile_lines(str(item), width=30, indent="  "))
+    if planned:
+        lines.append("🛠 Revisión programable:")
+        for item in planned[:8]:
+            lines.extend(wrap_mobile_lines(str(item), width=30, indent="  "))
+    if not backup.get("verified") and backup.get("state") != "disabled":
+        lines.extend(wrap_mobile_lines("Revisar el respaldo: no hay una copia reciente verificada.", width=30, indent="  "))
+    lines.extend([
+        MOBILE_CARD_SEPARATOR,
+        f"• Uptime Flota: {uptime_text}",
+        "  (sobre muestras disponibles)",
         f"• Hash: {avg_ths:.1f} TH/s",
-        f"  (Nominal: {nom_ths:.1f} TH/s)",
+        f"  ({active_m}/{total_m} con muestras)",
         f"• Eficiencia: {eff_str}",
-        f"• Shares: {acc_pct:.2f}% OK",
-        f"  ({rej_pct:.2f}% rechazos)",
-        f"• Eventos 24h: {incidents} anomalías",
+        f"• Shares: {acc_pct:.2f}% OK" if metrics.get("shares_verified", True) else "• Shares: N/D (sin variación)",
+        f"  ({rej_pct:.2f}% rechazos)" if metrics.get("shares_verified", True) else "  No se presume aceptación100%",
+        f"• Eventos 24h: {incidents} registros",
         f"• Reinicios detectados: {restarts}",
         f"• Reboots ejecutados: {reboots}",
-    ]
+    ])
+    if metrics.get("data_status") in {"unavailable", "partial"}:
+        lines.append("⚠️ Historial incompleto / sin datos")
+    attention = metrics.get("attention_summary", {})
+    if attention:
+        lines.append(f"• Recuperaciones: {attention.get('resolved', 0)}")
+        counts = attention.get("consolidated", {})
+        lines.append(f"• Ajustes de potencia: {counts.get('POWER_CHANGE', 0)}")
+        lines.append(f"• Enfriamiento preventivo: {counts.get('COOLING_WARNING', 0)}")
+    lines.extend(wrap_mobile_lines("Cambios normales de potencia y recuperaciones: consolidados. Protecciones y recuperación automática continúan activas.", width=30))
     lines.extend(backup_lines)
 
     if degraded:

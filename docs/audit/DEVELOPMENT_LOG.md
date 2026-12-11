@@ -1,3 +1,28 @@
+## [2026-12-10] Cierre tecnico 097
+
+Preflight 8/8, 1712 pruebas y 75 subpruebas, cuatro mineros accesibles.
+23 slots confirmados y 669 rutinas consolidadas. Ver
+[informe 097](STABILIZATION_REPORT_20261210_097.md). Sin recarga ni cambios de perfiles.
+
+## [2026-11-16] Spec 097 — Telegram orientado a intervención y resumen 22:00 cargado
+
+Despliegue 18:59:32 / PID 10332 tras recarga NSSM exit 0 con lease de mantenimiento
+watchdog (180s). Config SHA c006e1e3 cargada con telegram_attention_enabled=true,
+daily_digest_time="22:00", offline_seconds=300 y degraded_seconds=600.
+Política de atención activa: movimientos normales de potencia (POWER_CHANGE),
+saturaciones preventivas (COOLING_WARNING SATURATED), recuperaciones y confirmaciones
+rutinarias quedan consolidadas en el journal y se reportan en el resumen diario.
+Fallas sostenidas (OFFLINE >= 300s, LOW/HASHBOARD >= 600s) conservan alerta con acción
+humana requerida. Riesgos físicos (FAN_DEFECT, CRITICAL_HEAT) y órdenes de emergencia
+conservan salida inmediata con recibo Bot API multichunk confirmado.
+
+Observación en vivo tras recarga: 4/4 mineros minando (~340 TH/s de flota), 12 placas
+activas, temperaturas 80–82°C. Watchdog evaluado en verde (healthy=true, reasons=none).
+Suite de regresión completa: 1712 tests pass, 75 subtests pass (46.89s). Sintaxis,
+secret scan, config alignment y contratos PASS. Tareas N001–N009 completas.
+Observación del slot 22:00 y reducción efectiva de volumen 24h pendientes de transcurso temporal.
+Causa física de M26 y seguimiento D+1 de 096 permanecen abiertos. Git 097 manual/pendiente.
+
 ## [2026-11-16] Spec096 — arreglo cargado y ventana de producción verificada
 
 Primera recarga11:00:01/PID34524 y final11:06:28/PID17364, ambas UAC aceptado

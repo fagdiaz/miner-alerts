@@ -1108,6 +1108,31 @@ class DetectionHook(SupervisoryHook):
                     state.low_since_ts = None
                     state.hashboard_since_ts = None
 
+            # Notification-only incident correlation; never feeds recovery decisions.
+            from app.telegram.snooze import is_miner_snoozed
+            from app.telegram.attention import get_attention, bounded_seconds
+            attention = get_attention(config)
+            if attention is not None and ((not qa_mode) or qa_notify):
+                try:
+                    notice = attention.observe(
+                        state_key, name=name_display, state=new_state, now=now_ts,
+                        rate=rate_ths, boards=active_boards, expected=expected_boards,
+                        suspended=bool(startup_grace_active),
+                        excluded=bool(is_miner_snoozed(state, now_ts)
+                                      or getattr(state, "is_shutdown_maintenance", False)
+                                      or (getattr(state, "thermal_pause_until_ts", None) or 0) > now_ts),
+                        offline_seconds=bounded_seconds(config, "telegram_attention_offline_seconds", 300),
+                        degraded_seconds=bounded_seconds(config, "telegram_attention_degraded_seconds", 600),
+                    )
+                    if notice:
+                        incident_key, incident_message = notice
+                        send_telegram(bot_token, str(chat_id), incident_message,
+                                      "ATTENTION_CRITICAL", "persistent_production_fault",
+                                      attention_key=incident_key)
+                except Exception as exc:
+                    attention.healthy = False
+                    log(f"[ATTENTION_OBSERVE_ERROR] {type(exc).__name__}; legacy alerts remain available")
+
             # State transition logging and event recording
             if new_state != prev_state and prev_state is not None:
                 log(f"[{name_display}] Transición de estado: {prev_state} -> {new_state}")
@@ -1247,6 +1272,23 @@ class DetectionHook(SupervisoryHook):
                     now_ts=now_ts,
                     config=config,
                 )
+                cooling_key = None
+                if attention is not None and attention.healthy:
+                    try:
+                        cooling_key = attention.observe_hazard(name, cooling_ass.status, now_ts)
+                    except Exception as exc:
+                        attention.healthy = False
+                        log(f"[ATTENTION_HAZARD_ERROR] {type(exc).__name__}; alert allowed")
+                if attention is not None and attention.healthy and cooling_ass.status in {"FAN_DEFECT", "CRITICAL_HEAT"}:
+                    # A previous routine saturation must not consume a critical slot.
+                    temp_text = f"{cooling_ass.max_temp_c:.1f}°C" if cooling_ass.max_temp_c is not None else "N/D"
+                    cooling_warning = (
+                        f"🔴 REVISIÓN URGENTE — {name_display}\n"
+                        f"Enfriamiento: {cooling_ass.status}; temperatura {temp_text}.\n"
+                        f"Fans: {cooling_ass.fan_rpm_max} RPM, {cooling_ass.fan_pwm_percent}% PWM.\n"
+                        "Revisá ventiladores, filtros y flujo de aire. Las protecciones automáticas siguen activas; "
+                        "no fuerces aumentos de potencia."
+                    )
                 is_currently_snoozed = (
                     state.snooze_until_ts is not None and now_ts < state.snooze_until_ts
                 )
@@ -1256,7 +1298,9 @@ class DetectionHook(SupervisoryHook):
                         str(chat_id),
                         cooling_warning,
                         "COOLING_WARNING",
-                        "cooling_warning",
+                        f"cooling_warning_{name}" if attention is not None else "cooling_warning",
+                        cooling_status=cooling_ass.status,
+                        attention_key=cooling_key,
                     )
                     log(f"[COOLING_WARNING] miner={name_display} status={cooling_ass.status}")
 

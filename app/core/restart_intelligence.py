@@ -424,7 +424,6 @@ def _async_execute_preset_restart(
                     msg,
                     "PRESET_WATCHDOG",
                     f"preset_restart_{miner_name}",
-                    is_command=True,
                 )
             from app.miner_monitor import record_action_outcome
             record_action_outcome(

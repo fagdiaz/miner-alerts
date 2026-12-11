@@ -59,3 +59,7 @@ No incluir tokens, chat_ids reales, contraseñas, workers o volcados completos d
 configuración en Git, capturas de documentación o conversaciones. Mantener evidencias
 locales fuera del catálogo público. Si se expuso un token en un log antiguo, tratarlo
 como un incidente de credenciales y rotarlo antes de difundir ese log.
+
+## Avisos de intervención y resumen
+
+`telegram_attention_enabled` activa la política [Telegram](TELEGRAM.md). `telegram_attention_offline_seconds=300` y `telegram_attention_degraded_seconds=600` controlan solo avisos, no tiempos de reinicio. Valores inválidos vuelven a defaults seguros; rango admitido 60–3600 s. `daily_digest_time="22:00"` selecciona el único slot solicitado; conservar `daily_digest_enabled=true` y `telegram_alerts_enabled=true`. El journal privado junto a SQLite debe persistir entre recargas. No editarlo con el monitor activo ni publicarlo.

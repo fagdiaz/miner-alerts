@@ -15,7 +15,7 @@ import re
 import sys
 import threading
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
 
@@ -130,6 +130,9 @@ def send_telegram(
     dbg_cmd: Optional[str] = None,
     reply_markup: Optional[Dict[str, Any]] = None,
     dedup_key: Optional[str] = None,
+    delivery_callback: Optional[Callable[[bool], None]] = None,
+    cooling_status: Optional[str] = None,
+    attention_key: Optional[str] = None,
     **kwargs: Any,
 ) -> None:
     """Enqueue or directly dispatch an outgoing message to Telegram."""
@@ -148,10 +151,40 @@ def send_telegram(
 
     if not msg_type:
         msg_type = "ERROR"
+    # Known automatic routines are consolidated; commands and unknown alerts pass.
+    # A corrupt/unwritable journal fails open rather than silently hiding faults.
+    if not is_command:
+        journal = None
+        try:
+            from app.telegram.attention import get_attention, is_routine
+            journal = get_attention(_GLOBAL_LOADED_CONFIG)
+            if journal is not None and journal.healthy:
+                if is_routine(msg_type, reason, cooling_status=cooling_status):
+                    journal.defer(msg_type, time.time())
+                    log_fn(f"TG DAILY_ONLY type={msg_type} reason={reason}")
+                    return
+                critical_key = attention_key
+                if not critical_key and msg_type == "COOLING_WARNING" and cooling_status in {"FAN_DEFECT", "CRITICAL_HEAT"}:
+                    critical_key = f"cooling:{cooling_status}:{reason}"
+                if critical_key:
+                    if not journal.reserve(critical_key, time.time()):
+                        return
+                    original_callback = delivery_callback
+                    def confirmed(success: bool) -> None:
+                        journal.receipt(critical_key, success, time.time())
+                        if original_callback is not None:
+                            original_callback(success)
+                    delivery_callback = confirmed
+        except Exception as exc:
+            if journal is not None:
+                journal.healthy = False
+            log_fn(f"[ATTENTION_POLICY_ERROR] {type(exc).__name__}; alert allowed")
     if not is_command:
         if _GLOBAL_LOADED_CONFIG is not None and not bool(_GLOBAL_LOADED_CONFIG.get("telegram_alerts_enabled", True)):
             return
     parts = split_telegram_message(message)
+    from app.telegram.attention import BatchReceipt
+    receipt = BatchReceipt(len(parts), delivery_callback) if delivery_callback else None
     delivery_class = classify_delivery(msg_type, is_command=is_command)
     if _TELEGRAM_QUEUE is None:
         log_fn(
@@ -167,8 +200,11 @@ def send_telegram(
                 dbg_cmd=dbg_cmd,
                 reply_markup=reply_markup,
             )
+        if receipt is not None:
+            receipt(False)
         return
     direct_send = False
+    dropped = False
     with _TELEGRAM_QUEUE_LOCK:
         now_ts = time.time()
         if DBG_TELEGRAM and (not DBG_TELEGRAM_COMMANDS_ONLY or is_command):
@@ -190,16 +226,15 @@ def send_telegram(
                 f"TG QUEUE_DROP class={delivery_class} reason=full type={msg_type} "
                 f"update_id={dbg_update_id} parts={len(parts)}"
             )
-            return
+            dropped = True
 
-        if direct_send:
+        if direct_send or dropped:
             pass
         else:
             _LAST_ENQUEUED[msg_type] = now_ts
             batch_id = f"{time.time_ns()}-{threading.get_ident()}"
             for part_index, part in enumerate(parts, start=1):
-                _TELEGRAM_QUEUE.put_nowait(
-                    (
+                queued_item = (
                         now_ts,
                         chat_id,
                         part,
@@ -216,17 +251,22 @@ def send_telegram(
                         len(parts),
                         reply_markup if part_index == len(parts) else None,
                     )
-                )
+                _TELEGRAM_QUEUE.put_nowait(queued_item + (receipt,) if receipt else queued_item)
             if DBG_TELEGRAM and (not DBG_TELEGRAM_COMMANDS_ONLY or is_command):
                 log_fn(
                     f"TGQ update_id={dbg_update_id} cmd={dbg_cmd or ''} "
                     f"ENQUEUED qsize_after={_TELEGRAM_QUEUE.qsize()} "
                     f"type={msg_type} parts={len(parts)}"
                 )
-        _LAST_SENT_META["type"] = msg_type
-        _LAST_SENT_META["ts"] = now_str()
-        if _QA_MODE:
+        if not dropped:
+            _LAST_SENT_META["type"] = msg_type
+            _LAST_SENT_META["ts"] = now_str()
+        if _QA_MODE and not dropped:
             log_pid(f"[QA] enqueue type={msg_type} reason={reason} qsize={_TELEGRAM_QUEUE.qsize()}")
+    if dropped:
+        if receipt is not None:
+            receipt(False)
+        return
     if direct_send:
         _send_telegram_direct(
             bot_token,
@@ -510,6 +550,7 @@ def telegram_sender_worker(bot_token: str, q: queue.Queue, qa_mode: bool) -> Non
         return
     last_hb = 0.0
     while True:
+        receipt = None
         is_command = False
         dbg_update_id = None
         dbg_cmd = None
@@ -536,14 +577,15 @@ def telegram_sender_worker(bot_token: str, q: queue.Queue, qa_mode: bool) -> Non
                 part_index,
                 part_count,
                 reply_markup,
-            ) = item
+            ) = item[:15]
+            receipt = item[15] if len(item) > 15 else None
             if DBG_TELEGRAM and (time.time() - last_hb) >= 30:
                 log(f"SENDER_HB alive=1 qsize={q.qsize()}")
                 last_hb = time.time()
             with _TELEGRAM_QUEUE_LOCK:
                 last_ts = _LAST_ENQUEUED.get(msg_type, 0.0)
             window = _COALESCE_WINDOWS.get(msg_type)
-            if part_count == 1 and not is_command and window and enqueue_ts < last_ts and (last_ts - enqueue_ts) <= window:
+            if receipt is None and part_count == 1 and not is_command and window and enqueue_ts < last_ts and (last_ts - enqueue_ts) <= window:
                 if DBG_TELEGRAM and (not DBG_TELEGRAM_COMMANDS_ONLY or is_command):
                     log(
                         f"SEND_SKIP update_id={dbg_update_id} reason=coalesce type={msg_type} "
@@ -553,13 +595,13 @@ def telegram_sender_worker(bot_token: str, q: queue.Queue, qa_mode: bool) -> Non
             msg_hash = hashlib.sha256(message.encode("utf-8", errors="ignore")).hexdigest()
             last_hash = _LAST_SENT_HASH.get(msg_type)
             last_sent = _LAST_SENT_TS.get(msg_type, 0.0)
-            if part_count == 1 and not is_command and msg_type == "STATE_CHANGE" and last_hash == msg_hash:
+            if receipt is None and part_count == 1 and not is_command and msg_type == "STATE_CHANGE" and last_hash == msg_hash:
                 if DBG_TELEGRAM and (not DBG_TELEGRAM_COMMANDS_ONLY or is_command):
                     log(
                         f"SEND_SKIP update_id={dbg_update_id} reason=dedupe type={msg_type} hash={msg_hash[:8]}"
                     )
                 continue
-            if part_count == 1 and not is_command and last_hash == msg_hash and (time.time() - last_sent) < 60:
+            if receipt is None and part_count == 1 and not is_command and last_hash == msg_hash and (time.time() - last_sent) < 60:
                 if DBG_TELEGRAM and (not DBG_TELEGRAM_COMMANDS_ONLY or is_command):
                     log(
                         f"SEND_SKIP update_id={dbg_update_id} reason=dedupe type={msg_type} hash={msg_hash[:8]} "
@@ -577,8 +619,12 @@ def telegram_sender_worker(bot_token: str, q: queue.Queue, qa_mode: bool) -> Non
             resp = post_message(session, tg_send_url, payload, log=log, heartbeat=_sender_heartbeat)
             if resp is None:
                 log(f"TG SEND_FAILED type={msg_type} reason={_reason}")
+                if receipt is not None:
+                    receipt(False)
                 continue
             log(f"TG SENT type={msg_type} reason={_reason}")
+            if receipt is not None:
+                receipt(True)
             _TELEGRAM_SENDER_TS = time.time()
             duration = time.monotonic() - start
             if qa_mode:
@@ -637,6 +683,8 @@ def telegram_sender_worker(bot_token: str, q: queue.Queue, qa_mode: bool) -> Non
             _LAST_SENT_HASH[msg_type] = msg_hash
             _LAST_SENT_TS[msg_type] = time.time()
         except Exception as exc:
+            if receipt is not None:
+                receipt(False)
             _TELEGRAM_SENDER_TS = time.time()
             if DBG_TELEGRAM and (not DBG_TELEGRAM_COMMANDS_ONLY or is_command):
                 log(

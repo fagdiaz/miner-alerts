@@ -1078,6 +1078,8 @@ class EventStore:
         since_ts: Optional[float] = None,
         source_since_ts: Optional[float] = None,
         severities: Optional[Iterable[str]] = None,
+        category: Optional[str] = None,
+        source_until_ts: Optional[float] = None,
     ) -> list[Dict[str, Any]]:
         connection = self._connection
         if connection is None:
@@ -1094,6 +1096,14 @@ class EventStore:
         if source_since_ts is not None:
             clauses.append("source_ts_epoch >= ?")
             params.append(float(source_since_ts))
+        if source_until_ts is not None:
+            clauses.append("source_ts_epoch <= ?")
+            params.append(float(source_until_ts))
+        if category is None:
+            clauses.append("category != 'tuning'")
+        else:
+            clauses.append("category = ?")
+            params.append(category)
         normalized_severities = tuple(
             str(value).lower() for value in (severities or ()) if str(value).strip()
         )

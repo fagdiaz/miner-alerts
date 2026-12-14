@@ -23,7 +23,7 @@ sin cambiar feature activa. Los plazos siguientes no autorizan intervenciones.
 | Paquete | Diseño / ejecución | Observación / revisión |
 |---|---|---|
 | 095 | Línea base local 24 h / 7 / 30 días completada | Revisión física cuando exista medición sincronizada; pool pendiente de fuente |
-| 098 | Logs VNish e importador offline listos; decidir adaptador/retención al validar la primera captura real | 24–48 h día/noche desde inicio real de la captura; hasta siete días si no hay incidente; 0,5–1 día para revisión de atribución |
+| 098 | Continuar con historial 4028 y VNish, sin depender de una captura AC nueva; importador opcional | Comparar día/noche con cobertura y períodos de carga parecida; no estimar márgenes físicos desde proxies |
 | 099 | 0,5–1 día de preparación tras 098; activación bloqueada por medición física y aprobación manual | ≥60 min vigilados y ≥48 h después de autotune; reservar otra ventana para corrección/reversión |
 
 Una revisión D+1 requiere un intervalo completo posterior al cambio efectivo y

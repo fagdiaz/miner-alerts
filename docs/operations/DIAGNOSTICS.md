@@ -60,6 +60,13 @@ mantiene límites por stream; no genera un canal de actuación.
 Consultar `/events`, `/event <id>`, `/why`, `/firmware` y `/diagnose` para reconstruir
 el episodio. Separar acción propuesta, acción exitosa registrada y reinicio observado.
 
+`/firmware <id>` incluye hasta tres decisiones de preset o finales de autotune
+con hora de VNish en las últimas 24 h, además de los incidentes de siempre.
+Los W del mensaje son el tier solicitado por VNish, no potencia medida ni
+confirmación del cambio. Para verificar qué se aplicó, cruzar con 4028. Esta
+evidencia no genera alertas ni intervenciones y no estima temperatura de
+gabinete o tensión AC.
+
 ## Conclusiones
 
 - **Observado:** dato directo con origen, hora y ventana.

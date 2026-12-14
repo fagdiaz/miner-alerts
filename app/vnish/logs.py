@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Mapping, Optional
 
 
 ALLOWED_LOG_TABS = frozenset(("status", "miner", "autotune", "system"))
+_TUNING_HISTORY_SECONDS = 7 * 86400
 
 _LINE_RE = re.compile(
     r"^\[(?P<timestamp>[^\]]{1,32})\]\s+"
@@ -15,6 +17,12 @@ _LINE_RE = re.compile(
     re.IGNORECASE,
 )
 _CHAIN_RE = re.compile(r"\bchain\s*\[?(\d+)\]?", re.IGNORECASE)
+_PRESET_RE = re.compile(
+    r"(Raising|Lowering) preset to ([0-9]{1,4}) watt ~ [0-9]{1,3}(?:\.[0-9]{1,2})? TH "
+    r"\(temp=([0-9]{1,3}), pwm=([0-9]{1,3})\)",
+    re.IGNORECASE,
+)
+_AUTOTUNE_DONE_RE = re.compile(r"(?:auto-tune|autotune) finished successfully\.?", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -48,6 +56,21 @@ class VnishLogEvent:
 def _chain_suffix(message: str) -> str:
     match = _CHAIN_RE.search(message)
     return f" (cadena {match.group(1)})" if match else ""
+
+
+def _tuning(message: str, tab: str, level: str) -> Optional[tuple[str, str, str, str]]:
+    if level.upper() != "INFO":
+        return None
+    match = _PRESET_RE.fullmatch(message) if tab == "status" else None
+    if match:
+        watts, temp, pwm = map(int, match.groups()[1:])
+        if watts > 0 and temp <= 150 and pwm <= 100:
+            raising = match.group(1).lower() == "raising"
+            verb, code = ("Sube", "preset_raised") if raising else ("Baja", "preset_lowered")
+            return "tuning", "info", code, f"{verb} a {watts} W | {temp} C | PWM {pwm}%"
+    if tab in ("status", "autotune", "miner") and _AUTOTUNE_DONE_RE.fullmatch(message):
+        return "tuning", "info", "autotune_completed", "Autotune finalizado"
+    return None
 
 
 def _classified(message: str) -> Optional[tuple[str, str, str, str]]:
@@ -151,16 +174,18 @@ def parse_vnish_log_text(
         return []
     safe_lines = max(1, min(int(max_lines), 20_000))
     safe_events = max(1, min(int(max_events), 5_000))
-    events: list[VnishLogEvent] = []
+    events: deque[tuple[int, VnishLogEvent]] = deque(maxlen=safe_events)
+    tuning: deque[tuple[int, VnishLogEvent]] = deque(maxlen=min(safe_events, 200))
     bounded_lines = text.splitlines()[-safe_lines:]
-    for raw_line in bounded_lines:
+    for index, raw_line in enumerate(bounded_lines):
         line = raw_line.strip()
         if not line or len(line) > 4_096:
             continue
         match = _LINE_RE.match(line)
         if not match:
             continue
-        classified = _classified(match.group("message"))
+        message = match.group("message")
+        classified = _tuning(message, source_tab, match.group("level")) or _classified(message)
         if classified is None:
             continue
         category, severity, code, summary = classified
@@ -169,24 +194,30 @@ def parse_vnish_log_text(
             source_ts_text,
             source_utc_offset_hours,
         )
+        if category == "tuning" and (
+            source_ts_epoch is None
+            or not collected_ts - _TUNING_HISTORY_SECONDS <= source_ts_epoch <= collected_ts + 300
+        ):
+            continue
         fingerprint = hashlib.sha256(
             f"{source_tab}\0{line}".encode("utf-8", errors="replace")
         ).hexdigest()
-        events.append(
-            VnishLogEvent(
-                collected_ts=float(collected_ts),
-                source_ts_text=source_ts_text,
-                source_ts_epoch=source_ts_epoch,
-                source_clock=source_clock,
-                source_tab=source_tab,
-                source_fingerprint=fingerprint,
-                category=category,
-                severity=severity,
-                code=code,
-                summary=summary[:160],
-            )
+        bucket = tuning if category == "tuning" else events
+        event = VnishLogEvent(
+            collected_ts=float(collected_ts),
+            source_ts_text=source_ts_text,
+            source_ts_epoch=source_ts_epoch,
+            source_clock=source_clock,
+            source_tab=source_tab,
+            source_fingerprint=fingerprint,
+            category=category,
+            severity=severity,
+            code=code,
+            summary=summary[:160],
         )
-    return events[-safe_events:]
+        bucket.append((index, event))
+    # Tuning has its own budget so a noisy switcher cannot evict incidents.
+    return [event for _, event in sorted((*events, *tuning), key=lambda item: item[0])]
 
 
 def render_firmware_events(

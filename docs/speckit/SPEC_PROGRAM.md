@@ -11,7 +11,7 @@
 | Publicada | 096: seguridad de reinicios y cambios nativos | HIGH | 094 | Publicada como `3028a18`, desplegada y observada 660.1 s; D+1 pendiente |
 | Publicada | 097: Telegram orientado a intervención | HIGH | 096 publicada | `f9e907b`; [gate técnico y entrega observada](../audit/STABILIZATION_REPORT_20261210_097.md); sin nueva recarga |
 | Analizada, no activa | 095: rendimiento sostenible | MEDIUM en fase analítica | Gate técnico 097 y evidencia 093/094/096 | [Análisis local](../audit/HASHRATE_HISTORY_20261210_095.md); sin implementación. Medición física y producción de pool pendientes |
-| Entrega offline, sin despliegue | [098: diagnóstico VNish y margen](../../specs/098-vnish-headroom-evidence/spec.md) | MEDIUM | 097 publicada y 095 analizada; falta instrumentación física | [Lectura nativa](../audit/VNISH_TRANSITIONS_20261210_098.md) e importación offline listas; falta captura E2 y retención de causas |
+| Evidencia VNish en producción | [098: diagnóstico VNish y margen](../../specs/098-vnish-headroom-evidence/spec.md) | MEDIUM | 097 publicada y 095 analizada; no requiere captura física para observación | [Evidencia](../../specs/098-vnish-headroom-evidence/evidence.md) y [cruce histórico E2](../audit/E2_HISTORY_20261210_098.md); causa física no verificable |
 | Después de 098, condicional | [099: piloto de hashrate sostenible](../../specs/099-guarded-hashrate-pilot/spec.md) | HIGH | 095/098, margen físico verificado, autorización | Un equipo, una variable, dentro de techos vigentes; aceptación o rollback |
 
 [feature.json](../../.specify/feature.json) selecciona la feature activa. Sus spec,

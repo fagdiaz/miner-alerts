@@ -48,3 +48,27 @@
 8/8, 1733 pruebas y 75 subpruebas. Sin recarga: el servicio estaba Running
 y no incorpora ningún cambio en este alcance. Esta validación no cubre
 instrumentación física ni persistencia de transiciones nativas.
+
+## Revisión con telemetría disponible
+
+SQLite de producción en `mode=ro` y `query_only`. El [cruce histórico E2](../../docs/audit/E2_HISTORY_20261210_098.md)
+reprodujo los 11 episodios solo E2 con tres ventanas de agrupación, y
+encontró 10 comparaciones con referencias de carga y horario parecidos.
+No se cambió el monitor. El CSV físico es opcional para el diagnóstico
+observacional; no se estima temperatura del elevador ni AC desde 4028.
+
+## Validación y verificación de producción
+
+- 2026-12-10 23:33 (UTC−3): `speckit-stabilize` 8/8; 1737 pruebas y
+  75 subpruebas pasaron, con 4/4 mineros operativos en ese corte. El
+  primer intento de recarga no se ejecutó por falta de permisos de Windows.
+- 2026-12-11: se observó un arranque posterior a los cambios (01:29:48,
+  PID 8696). El watchdog informó servicio Running, sin acciones ni
+  supresión, a las 14:57. El heartbeat avanzó de 1617 a 1618, con poller y
+  sender frescos y cola vacía. No se hizo una segunda recarga.
+- SQLite de producción en modo solo lectura: 180 eventos `tuning` en
+  cuatro mineros, 17 con fecha de origen de las últimas 24 h. Verifica
+  que el colector ya persiste los nuevos eventos. La entrega de
+  `/firmware <id>` al chat no se probó en este corte.
+- Sin cambios de perfiles, ventilación, configuración ni acciones sobre
+  los ASICs. El piloto 099 sigue bloqueado.

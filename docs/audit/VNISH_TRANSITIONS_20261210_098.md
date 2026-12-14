@@ -37,11 +37,12 @@ el del firmware, no el del colector.
 - **Calidad del historial:** la última línea de `status` fue 21:24:17
   para M23 y 14:44:13 para M24. No significa que la conexión haya fallado
   ni que el equipo estuviera parado. `firmware_events` conserva el
-  arranque/enfriamiento común de las 11:45, pero el parser actual
+  arranque/enfriamiento común de las 11:45, pero el parser de ese corte
   no reconoce `Raising/Lowering/Switching preset`. No afirmar que no
   hubo cambios de preset por ausencia de filas en esa tabla. La captura
   nativa y el salto de W son evidencias distintas; ninguna mide AC.
 
-No se cambió el parser de producción ni se retuvieron nuevas transiciones:
-queda pendiente incorporar su semántica con tests, tiempos y retención
-explícita. Estos hallazgos no habilitan cambio de perfiles ni piloto 099.
+Este corte no cambió el parser. El seguimiento 098 agrega `Raising` y
+`Lowering` a la evidencia normalizada, conserva `Switching` fuera para
+evitar doble conteo y los separa de los incidentes. Estos hallazgos no
+habilitan cambio de perfiles ni piloto 099.

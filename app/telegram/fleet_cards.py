@@ -560,6 +560,8 @@ def build_firmware_events_text(
     event_store: Optional[EventStore],
     miners: list[dict[str, Any]],
     miner_token: Optional[str],
+    *,
+    now_ts: Optional[float] = None,
 ) -> str:
     """Render bounded Vnish evidence from SQLite without miner IO or actions."""
     if event_store is None or not event_store.available:
@@ -589,7 +591,23 @@ def build_firmware_events_text(
     )
     if event_store.last_error:
         return "Diagnostico de firmware temporalmente no disponible."
-    return render_firmware_events(rows, title=title, limit=limit)
+    result = render_firmware_events(rows, title=title, limit=limit)
+    if miner_key is None:
+        return result
+
+    now = time.time() if now_ts is None else now_ts
+    recent = event_store.list_firmware_events(
+        miner_key=miner_key, category="tuning", source_since_ts=now - 86400,
+        source_until_ts=now, limit=3,
+    )
+    if event_store.last_error:
+        return result + "\nPreset VNish: sin datos"
+    if not recent:
+        return result + "\nVNish: sin decisiones recientes"
+    lines = ["VNish: intencion de preset", "Ultimas 24 h (hora VNish)"]
+    for row in recent:
+        lines.extend((str(row["source_ts_text"])[5:16], str(row["summary"])))
+    return result + "\n\n" + "\n".join(lines)
 
 
 def build_miner_diagnosis_text(

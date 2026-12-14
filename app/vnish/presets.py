@@ -274,7 +274,8 @@ def fetch_latest_preset_assessments(
                             cursor,
                             f"""
                             SELECT summary FROM firmware_events
-                            WHERE miner_key IN ({placeholders}) OR miner_name = ? OR host = ?
+                            WHERE (miner_key IN ({placeholders}) OR miner_name = ? OR host = ?)
+                                AND category != 'tuning'
                             ORDER BY id DESC
                             LIMIT 3
                             """,

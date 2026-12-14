@@ -23,13 +23,14 @@
    no se presenta como diagnóstico de rama. Si la evidencia
    apoya un cambio de meta, transferirlo como variable candidata a 099; no aplicarlo
    en esta spec. Mostrar razones en vistas existentes solo si agrega valor.
-6. QA negativo, pruebas deterministas y speckit-stabilize cuando se implemente.
-   Observar 24–48 h con día/noche e incidentes; emitir decisión sobre si 099
-   tiene un candidato válido. Sin acción en producción.
+6. Con la telemetría disponible, comparar E2 contra controles de horario y
+   carga similares, con E1 como referencia y límites explícitos de atribución.
+   Separar reinicios, eventos de cadena y pérdida de respuesta. Para M23/M24,
+   cruzar transiciones VNish, minutos por tier y producción efectiva. Sin
+   acción en producción; correr QA y speckit-stabilize al implementar código.
 
 La [evidencia](evidence.md) reúne lectura/replay, transiciones nativas y
 validación del importador local. El [protocolo E2](../../docs/operations/ELEVATOR_2_MEASUREMENT.md)
-define el contrato y el comando de cruce sin habilitar escrituras a producción.
-Validar con el primer archivo real antes de decidir adaptadores o retención.
-Estimación: 2–3 días hábiles para la integración lógica si hiciera falta,
-más observación. No cambiar perfiles ni saltar a 099.
+queda opcional si aparece un archivo real. El [cruce histórico de E2](../../docs/audit/E2_HISTORY_20261210_098.md)
+no depende de ese archivo. No cambiar perfiles ni usar los proxies para
+autorizar una intervención de 099.

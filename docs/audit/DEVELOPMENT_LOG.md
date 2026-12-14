@@ -1,3 +1,20 @@
+## [2026-12-11] 098 — Evidencia de presets VNish en producción
+
+El colector persiste cambios nativos de preset y finales de autotune;
+`/firmware <id>` los expone sin crear alertas ni habilitar acciones.
+Preflight 8/8, 1737 pruebas y 75 subpruebas. Se verificó un arranque
+posterior a los cambios, heartbeat saludable y eventos en SQLite para
+los cuatro mineros. No se envió un comando de prueba por Telegram.
+Ver [evidencia 098](../../specs/098-vnish-headroom-evidence/evidence.md).
+
+## [2026-12-10] 098 — Diagnóstico con histórico, sin depender de captura AC
+
+11 episodios solo E2 en siete días (misma agrupación a 60/120/180 s).
+En 10 episodios con controles, no se observó calentamiento previo
+consistente en el agregado 4028. Causa física indeterminada. Ver
+[cruce histórico E2](E2_HISTORY_20261210_098.md). Sin cambios de perfiles,
+servicio ni código; el importador físico queda opcional.
+
 ## [2026-12-10] Cierre técnico 098 — entrega offline
 
 Preflight 8/8; 1733 pruebas y 75 subpruebas aprobadas. MinerAlerts Running

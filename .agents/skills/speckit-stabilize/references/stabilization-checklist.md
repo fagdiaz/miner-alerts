@@ -7,7 +7,7 @@ Apply this exhaustive checklist before every feature stabilization, commit, and 
 - [ ] **No Ungated Auto-Reboots**: All automated restart/reboot actuators are protected by `should_allow_intervention`, sustained failure streaks, thermal guards (max 85°C), fleet guardrails, and firmware transition checks.
 - [ ] **No Hot Preset Mutations Without Permission**: Any function calling `safe_set_miner_preset` or altering `overclock.preset` / `top_preset` in runtime MUST verify `presets_allowed` or `should_allow_intervention(ACTION_PRESET_BALANCER)`. When `presets_enabled = False`, hot mutations are strictly suppressed.
 - [ ] **Soft-Landing Safe Recovery**: Level 1 soft restart does not apply destructive pre-clamps (e.g. 1800W) or hot jumps (e.g. 1800W -> 2300W) if automated preset modulation is paused by governance.
-- [ ] **Fan Governor Thermal Protection**: When active, Fan Governor modulates fan speeds based on chip temperature deadband (target 82.0°C) with bounded duty cycles [30%, 100%] without changing overclock presets.
+- [ ] **Fan Governor Thermal Protection**: When active, Fan Governor modulates fan speeds within configured target/deadband thresholds (aligned with `app/config.example.json` and preserving headroom below VNish `decrease_temp`) with bounded duty cycles without changing overclock presets.
 - [ ] **Startup & Cold-Boot Grace**: Fleet cold-boot grace period and startup guards prevent premature OFFLINE or LOW alerts while hashboards are initializing/warming up.
 
 ## 2. Firmware (VNish) Harmony & "Apply" Loop Prevention
@@ -21,7 +21,7 @@ Apply this exhaustive checklist before every feature stabilization, commit, and 
 
 - [ ] **Anti-Spam Flap Suppression**: Offline threshold uses at least 3 consecutive failures (`fails_before_alert = 3` / 90s) to prevent false alerts during transient network hiccups, while preserving sub-second phase drop detection.
 - [ ] **Secondary Sensor Alerts Routed to Daily Digest**: Non-fatal single-sensor anomalies (e.g., thermal sensor disconnect on a fully functional board) are suppressed from standalone push alerts and channeled into the daily digest.
-- [ ] **Multi-Slot Daily Digest**: Supports scheduled digest delivery (e.g., `10:00,22:00`) without duplicate sends within the same hour window.
+- [ ] **Actionable Attention & Confirmed Daily Digest**: Routine movements and preventive warnings respect the active attention policy (`AttentionJournal`), critical hazards (`FAN_DEFECT`, `CRITICAL_HEAT`, sustained faults) alert immediately, and daily digest slots confirm Bot API delivery (`BatchReceipt`) without duplicate sends.
 - [ ] **Deterministic Command Routing**: All Telegram slash commands (`/status`, `/why`, `/interventions`, `/maintenance`) reply predictably without hanging or unhandled exceptions.
 - [ ] **Click-Safe Confirmations**: Sensitive manual actions require explicit, tokenized 2-step confirmation.
 
@@ -38,5 +38,6 @@ Apply this exhaustive checklist before every feature stabilization, commit, and 
 - [ ] **Evidence Recording**: `evidence.md` records exact PowerShell verification commands and runtime output snapshots.
 - [ ] **Development Log**: A newest-first entry exists in `docs/audit/DEVELOPMENT_LOG.md` detailing context, forensics, actions, test evidence, and service state.
 - [ ] **Roadmap Alignment**: `docs/speckit/ROADMAP.md` reflects current completion and active horizon.
-- [ ] **Deterministic Test Suite**: Pytest regression suite passes 100% with 0 failures (`1397+ tests PASS`).
-- [ ] **Service Running**: Windows NSSM service `MinerAlerts` is verified in `SERVICE_RUNNING` state.
+- [ ] **Evidence Honesty & Independent Audit**: Distinguishes `[I]` (isolated tests) from `[V]` (live runtime evidence) and `[B]` (blocked); `HIGH`-risk changes passed an independent read-only audit (no self-ratification).
+- [ ] **Deterministic Test Suite**: Full `pytest` regression suite passes 100% with 0 failures and 0 regressions (exact counts recorded in `evidence.md`).
+- [ ] **Service Running**: Windows NSSM service `MinerAlerts` is verified in `SERVICE_RUNNING` state with fresh `data/monitor_heartbeat.json` (skip reload for documentation-only / governance-only changes).

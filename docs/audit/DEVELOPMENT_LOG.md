@@ -1,3 +1,26 @@
+## [2026-12-14] Gobernanza — Constitución v2.0.0, modo Gemini-Only por CLI y nuevas skills
+
+Actualización exclusivamente documental y de gobernanza (sin cambios en código Python,
+configuración, perfiles, hardware ni recarga de `MinerAlerts`):
+
+- Constitución [constitution.md](../../.specify/memory/constitution.md) actualizada a `v2.0.0`
+  y sincronizada con [AGENTS.md](../../AGENTS.md) y el nuevo
+  [MULTI_AGENT_FRAMEWORK.md](../speckit/MULTI_AGENT_FRAMEWORK.md).
+- Se retiran referencias obsoletas (`Gemini 3.8 Flash`, `Claude 4.6`) y se adopta enrutamiento
+  3-Pool con operación `Gemini-Only` de primera clase vía `agy.exe` (`Gemini 4 Neon`,
+  `Gemini 4 Carbon` para auditoría read-only aislada `--sandbox --disable-slash-commands`, `Gemini 4 Hydrogen`
+  para escaneos), escudo `--settings "{\"useG1Credits\":false}"`, preflight `agy usage --json`
+  y checkpoint preventivo al `<= 10 %` de cuota 5h.
+- Se incorporan **Evidencia Antes que Causalidad**, estados explícitos `[I]`/`[V]`/`[P]`/`[B]`,
+  precedencia canónica de fuentes, regla anti-auto-ratificación en cambios `HIGH` y claridad de
+  flujo `Mode L` (comentarios de 1 línea en español en funciones críticas nuevas/tocadas).
+- Se agregan 6 skills adaptadas a Python/ASIC/Windows en `.agents/skills/`:
+  `agent-orchestrator`, `agent-auditor-architect`, `agent-debugger`, `agent-hardening-tester`,
+  `speckit-code-audit` y `speckit-doc-audit`, y se actualiza `speckit-stabilize` (cierre honesto
+  y espera de heartbeat antes de `--clear-maintenance`).
+- Feature activa intacta en `.specify/feature.json` (`098-vnish-headroom-evidence`); sin commit
+  ni push automáticos.
+
 ## [2026-12-11] 098 — Evidencia de presets VNish en producción
 
 El colector persiste cambios nativos de preset y finales de autotune;

@@ -1,58 +1,30 @@
-# Miner Alerts — Handoff 10/12/2026 (097 publicada, entrega offline 098)
+# Miner Alerts — Handoff 14/12/2026 (Gobernanza v2.0.0 + 098 en producción)
 
-Modelo siguiente: GPT-6.2 Sol alto para instrumentación en sombra.
-Reservar muy alto para la revisión de un eventual piloto 099.
+**Modo activo:** `Gemini-Only` (Pool B · Antigravity `agy.exe`) por cuota limitada de Codex y `3p-weekly = 0%`.
+**Modelo recomendado:** `Gemini 4 Neon (High)` como Orquestador & Integrador (`Local AGY`), con `Gemini 4 Carbon (High)` por CLI (`--sandbox --disable-slash-commands --settings "{\"useG1Credits\":false}"`) para auditorías independientes read-only.
 
-1. Leer feature activa (098) y `docs/audit/STABILIZATION_REPORT_20261210_097.md`.
-   097 pasó 8/8, 1712+75 y 23 slots confirmados. `f9e907b` publicado,
-   en su rama. La entrega 098 pasó 8/8, 1733+75 y 4/4 flota:
-   `docs/audit/STABILIZATION_REPORT_20261210_098.md`. No hubo recarga.
-2. Leer `docs/audit/HASHRATE_HISTORY_20261210_095.md`. 095 analítica ejecutada:
-   342,05 TH/s efectivos a 7 días; E2 concentra reinicios compartidos.
-   Faltan ambiente/inlet, temperatura de elevador, AC sincronizada y trabajo
-   de pool. Priorizar E2 para diagnóstico y E1 para recuperar rendimiento.
-3. Leer `docs/audit/VNISH_TRANSITIONS_20261210_098.md` y
-   `docs/operations/ELEVATOR_2_MEASUREMENT.md`. Los logs de M23/M24 (E1)
-   confirman que VNish sí cambia tier y baja a 84–85 °C; el parser de
-   producción no retiene esas transiciones. Usar
-   `tools/elevator_capture_audit.py` con la primera exportación de E2
-   (M25/M26), aún no disponible. Verificar calidad, reloj y cobertura
-   antes de atribuir. No inferir AC desde DC ni ambiente desde chip.
-   La 099 queda bloqueada.
-4. Conservar perfiles, ventilación, guardrails, configuración y servicio.
-   Reconciliar evidencias, roadmap y ventanas al finalizar cada spec; no convertir
-   cortes fechados ni pruebas históricas en validación actual. Sin otro commit o push
-   hasta una autorización explícita.
+## Estado Actual Verificado (14/12/2026)
 
-# Handoff histórico 16/11/2026 (Spec 097 Desplegada)
+1. **Gobernanza y Metodología actualizadas (solo docs/skills, sin impacto en runtime):**
+   - Leer `.specify/memory/constitution.md` (`v2.0.0`), `AGENTS.md` y `docs/speckit/MULTI_AGENT_FRAMEWORK.md`.
+   - Skills nuevas en `.agents/skills/`: `agent-orchestrator`, `agent-auditor-architect`, `agent-debugger`, `agent-hardening-tester`, `speckit-code-audit`, `speckit-doc-audit`; `speckit-stabilize` actualizada.
+   - Preflight de cuota verificado (`agy usage --json`): `gemini-weekly ~82%`, `gemini-5h ~30%` (reset `2026-12-14T20:50:02Z`), `3p-weekly 0%`.
+2. **Feature activa (`098-vnish-headroom-evidence`) publicada (`4dd41d4`) y activa en producción:**
+   - Leer `specs/098-vnish-headroom-evidence/evidence.md` (sección final): colector persiste eventos `tuning` (180 en SQLite) y `/firmware <id>` los expone sin generar alertas ni accionar hardware; preflight 8/8 y `1737 + 75` pruebas PASS.
+   - Servicio `MinerAlerts` confirmado `RUNNING` (PID `8696`, arranque `2026-12-11 01:29:48`, `tick_sequence=10399`, `queue_depth=0`, 4/4 mineros con 3/3 cadenas en `logs/out.log`).
+   - Queda pendiente en 098: prueba opcional de `/firmware 23` en el chat (no recargar solo por eso) y decisión del operador sobre publicación manual en Git.
+3. **Publicación Git completada (14/12/2026):**
+   - Spec 098 entrega 2 publicada como `4dd41d4` (`1737 + 75` pruebas PASS, 243 eventos `tuning` verificados en SQLite, auditoría read-only `MA-20261214-098-AUDIT` RATIFICADA).
+   - Gobernanza `v2.0.0` + 6 skills + `speckit-stabilize` publicada en commit separado tras auditoría `MA-20261214-01-R2` RATIFICADA.
+4. **Restricciones vigentes:**
+   - No tocar perfiles, ventilación, guardrails, `app/config.json` ni activar Spec 099 sin cumplir sus gates (095/098 cerradas, margen físico verificado y autorización explícita).
+   - Sin commit ni push automáticos.
 
-Modelo recomendado siguiente: Gemini 3.8 Flash High (o Claude Sonnet 4.6 Thinking para trabajo de concurrencia).
+---
 
-## Estado Actual de Producción
+## Contexto Histórico Resumido (10/12/2026 — 097 publicada y 098 entrega offline)
 
-1. **Spec 097 Desplegada y Activa**:
-   - `specs/097-actionable-telegram-notifications` completó su ciclo de implementación, pruebas y despliegue.
-   - Servicio Windows `MinerAlerts` reiniciado exitosamente a las 18:59:32 (PID 10332) bajo NSSM con lease de mantenimiento de watchdog (180s).
-   - `app/config.json` actualizado y respaldado (`diagnostics/telegram-097/config.pre_097.json` y `app/config.json.bak_097`). Claves activas: `telegram_attention_enabled=true`, `daily_digest_time="22:00"`, `telegram_attention_offline_seconds=300`, `telegram_attention_degraded_seconds=600`.
-   - Política de atención activa: suprime spam de movimientos normales de potencia (POWER_CHANGE), saturación térmica preventiva (COOLING_WARNING SATURATED), recuperaciones y confirmaciones rutinarias. Se consolidan en el journal atómico `data/telegram_attention.json` y se emitirán en el resumen de las 22:00 UTC-3.
-   - Alertas críticas inmediatas intactas: fallas sostenidas (OFFLINE >= 300s, LOW/HASHBOARD >= 600s), defectos de ventilador (FAN_DEFECT), calor crítico (CRITICAL_HEAT) y paradas de emergencia conservan despacho inmediato con recibos multichunk Bot API.
-
-2. **Estado de la Flota (4/4 Minando)**:
-   - S19JPRO-23: ~87-89 TH/s, 100% fan, 3/3 placas OK, 81°C max chip.
-   - S19JPRO-24: ~80-82 TH/s, 100% fan, 3/3 placas OK, 82°C max chip.
-   - S19JPRO-25: ~86-87 TH/s, 100% fan, 3/3 placas OK, 82°C max chip.
-   - S19JPRO-26: ~83-85 TH/s, 100% fan, 3/3 placas OK, 81°C max chip.
-   - Hashrate total de flota: ~340 TH/s.
-
-3. **Gobernanza y Watchdog**:
-   - Watchdog: `healthy=true, reasons=none, service=running, service_pid=10332`.
-   - Suite de pruebas completa: 1712 tests pass, 75 subtests pass (46.89s).
-   - Secret scan, py_compile y alineación de configuración: 100% PASS.
-   - Tareas N001–N009 en `tasks.md` marcadas completas.
-   - Bitácora actualizada en `docs/audit/DEVELOPMENT_LOG.md`.
-
-4. **Pendientes Operativos**:
-   - Observación del primer reporte diario de las 22:00 UTC-3 generado bajo la nueva política.
-   - Observación de la reducción del volumen de spam en 24h.
-   - Causa física de M26 y seguimiento D+1 de 096 permanecen abiertos.
-   - Git commit/push para Spec 097 es estrictamente manual y requiere autorización previa.
+- `097` publicada como `f9e907b` (`STABILIZATION_REPORT_20261210_097.md`, 8/8, `1712+75`, 23 slots confirmados).
+- `098` entrega 1 offline publicada como `115f461` (`STABILIZATION_REPORT_20261210_098.md`, 8/8, `1733+75`).
+- `095` analítica en `docs/audit/HASHRATE_HISTORY_20261210_095.md` (`342.05 TH/s` efectivos 7d; E2 concentra reinicios compartidos; faltan AC/ambiente/pool).
+- `098` análisis histórico en `docs/audit/E2_HISTORY_20261210_098.md` y `docs/audit/VNISH_TRANSITIONS_20261210_098.md` (causa física E2 indeterminada; importador físico opcional).

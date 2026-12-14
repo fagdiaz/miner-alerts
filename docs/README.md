@@ -1,6 +1,6 @@
 # Documentación de Miner Alerts
 
-> Tipo: índice principal · Revisión: 2026-11-16 · Alcance: documentación fuera de `specs/`.
+> Tipo: índice principal · Revisión: 2026-12-14 · Alcance: documentación fuera de `specs/`.
 
 ## Elegir una ruta de lectura
 
@@ -33,7 +33,7 @@ docs/
 
 | Tema | Fuente |
 |---|---|
-| Reglas del agente y principios del proyecto | [AGENTS.md](../AGENTS.md) y [constitución](../.specify/memory/constitution.md) |
+| Reglas del agente y principios del proyecto | [AGENTS.md](../AGENTS.md), [constitución](../.specify/memory/constitution.md) y [marco multi-agente](speckit/MULTI_AGENT_FRAMEWORK.md) |
 | Feature activa | [.specify/feature.json](../.specify/feature.json) |
 | Prioridad pendiente | [ROADMAP](speckit/ROADMAP.md) |
 | Secuencia, dependencias y gates | [SPEC_PROGRAM](speckit/SPEC_PROGRAM.md) |

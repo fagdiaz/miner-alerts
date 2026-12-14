@@ -1,6 +1,6 @@
 # Planificación y ejecución con Spec Kit
 
-> Tipo: índice de planificación · Revisión: 2026-11-16.
+> Tipo: índice de planificación · Revisión: 2026-12-14.
 
 | Fuente | Responsabilidad |
 |---|---|
@@ -8,7 +8,8 @@
 | [ROADMAP](ROADMAP.md) | Prioridades y pendientes de trabajo |
 | [SPEC_PROGRAM](SPEC_PROGRAM.md) | Secuencia, dependencias, riesgo y gates |
 | [DELIVERY_PLAN](DELIVERY_PLAN.md) | Ventanas y criterios temporales de observación |
-| [Constitución](../../.specify/memory/constitution.md) | Principios del proyecto |
+| [MULTI_AGENT_FRAMEWORK](MULTI_AGENT_FRAMEWORK.md) | Enrutamiento 3-Pool, modo `Gemini-Only` por CLI (`agy.exe`) y disciplina de cuota |
+| [Constitución](../../.specify/memory/constitution.md) | Principios del proyecto (`v2.0.0`) |
 | [AGENTS](../../AGENTS.md) | Instrucciones de ejecución |
 
 Las specs se conservan en [specs/](../../specs). Esta reorganización no modifica

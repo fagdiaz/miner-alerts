@@ -4,7 +4,7 @@ description: "Exhaustive QA audit gate, documentary normalization, transient dep
 compatibility: "Requires spec-kit project structure with .specify/ directory and PowerShell runtime."
 metadata:
   author: "github-spec-kit"
-  source: "skills/speckit-stabilize/SKILL.md"
+  source: ".agents/skills/speckit-stabilize/SKILL.md"
 ---
 
 # Speckit Stabilize & Release Closeout Gate
@@ -83,12 +83,14 @@ Perform an exhaustive, multi-tier QA audit, documentary normalization, safe tran
    & ".agents/skills/speckit-stabilize/scripts/preflight_stabilize.ps1" -RunTests $true -CheckFleet $true
    ```
 
-3. **Perform Exhaustive Subsystem Audits**:
+3. **Perform Exhaustive Subsystem & Closure-Honesty Audits**:
    Cross-reference all working tree and recent commit changes against [stabilization-checklist.md](references/stabilization-checklist.md):
    - **Actuators & Safety**: Ensure no ungated `safe_restart_mining` or `reboot` calls exist. Ensure all hot preset modulations check `should_allow_intervention(ACTION_PRESET_BALANCER)` and `presets_enabled`.
    - **VNish Firmware Harmony**: Verify `/api/v1/status` across all miners reports `restart_required: false` to eliminate unapplied "Apply" button prompts on the web UI.
-   - **Telegram Routing & Anti-Spam**: Confirm histeresis (`fails_before_alert = 3`), secondary sensor alert suppression, multi-slot digests (`10:00,22:00`), and click-safe confirmation menus.
+   - **Telegram Routing & Anti-Spam**: Confirm histeresis (`fails_before_alert = 3`), actionable attention routing (Spec 097), confirmed `BatchReceipt` delivery, and click-safe confirmation menus.
    - **Config Synchronization**: Confirm any new key in `app/config.json` is mirrored in `app/config.example.json` with descriptive documentation comments.
+   - **Independent Read-Only Audit (`HIGH`-risk changes)**: Per Constitution `v2.0.0` §VII, the producing session MUST NOT self-ratify `HIGH`-risk changes (actuators, concurrency, locks, VNish writes, Telegram delivery). Execute an independent read-only audit via `agy --model gemini-4-carbon-high --sandbox --disable-slash-commands --settings "{\"useG1Credits\":false}" --print-timeout 180s --print "<prompt>"` (or clean `research` subagent) and record `Handoff ID`, `Model`, and `SHA`.
+   - **Refuse False Closure**: Verify every requirement maps to tasks and observed evidence (`[I]` vs `[V]` vs `[B]`). Do not shorten or extrapolate duration gates (e.g. D+1 observation), do not hide missing physical measurements as verified, and refuse closure while required tests, cleanups, or blockers remain unresolved.
 
 ---
 
@@ -149,11 +151,15 @@ Proceed sequentially through Phases 3 to 6:
    ```powershell
    nssm status MinerAlerts
    ```
-   If Python source or configuration was modified, cleanly restart the service:
+   If Python source or runtime configuration was modified (documentation-only and governance edits do NOT require restart), cleanly restart the service using a watchdog maintenance lease:
    ```powershell
+   & ".\.venv\Scripts\python.exe" tools\monitor_watchdog.py --maintenance-seconds 180
    nssm restart MinerAlerts
    ```
-   Verify that `logs/out.log` shows clean reconstitution without exceptions.
+   Wait ~35–40 seconds until `data/monitor_heartbeat.json` reports a fresh `tick_sequence` and fresh `telegram_poller_ts` (and `logs/out.log` shows clean reconstitution without exceptions), then clear the maintenance lease:
+   ```powershell
+   & ".\.venv\Scripts\python.exe" tools\monitor_watchdog.py --clear-maintenance
+   ```
 
 2. **Verify Live Fleet State**:
    Query ASIC 4028 / summary API to confirm:
@@ -163,7 +169,9 @@ Proceed sequentially through Phases 3 to 6:
 
 ---
 
-## Phase 5: Safe Git Commit & Feature-Scoped Push
+## Phase 5: Safe Git Commit & Feature-Scoped Push (Manual Authorization Only)
+
+> **Hard Gate**: Execute steps 2–3 ONLY when the user has explicitly authorized committing and pushing this feature. Otherwise stop after inspecting `git status`, leave the reviewable working tree intact, and report Git publication as pending.
 
 1. **Inspect Working Tree**:
    ```powershell
@@ -198,8 +206,9 @@ Proceed sequentially through Phases 3 to 6:
 
 2. **Console Notification**:
    In the final turn output, explicitly notify the user:
-   - Stabilization certification status (`PASS - CERTIFIED`).
-   - Commit hash and remote push confirmation.
-   - Recommended model for the next session according to `AGENTS.md`:
-     - **`Gemini 3.8 Flash High`**: Default engine for domain logic, monitoring, tests, and documentation.
-     - **`Claude Sonnet 4.6 (Thinking)`**: For live multi-threading concurrency or core FSM race conditions.
+   - Stabilization certification status (`PASS - CERTIFIED` or `BLOCKED`, distinguishing `[I]` vs `[V]` and pending manual Git publication).
+   - Commit hash and remote push confirmation **only** when explicitly authorized and executed.
+   - Standard **Protocolo de Continuidad Operativa** block from `AGENTS.md` (Constitution `v2.0.0` §VII–§VIII):
+     - **`Gemini 4 Neon (High)`**: Default Master Orchestrator & Disk Integrator (`Local AGY`).
+     - **`Gemini 4 Carbon (High)`**: Deep concurrency/FSM analysis & isolated read-only CLI audits (`agy --model gemini-4-carbon-high --sandbox --disable-slash-commands ...`).
+     - **`Gemini 4 Hydrogen (Medium/High)`**: Fast read-only scans and log/SQLite surveys.

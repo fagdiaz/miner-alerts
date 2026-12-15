@@ -72,3 +72,20 @@ observacional; no se estima temperatura del elevador ni AC desde 4028.
   `/firmware <id>` al chat no se probó en este corte.
 - Sin cambios de perfiles, ventilación, configuración ni acciones sobre
   los ASICs. El piloto 099 sigue bloqueado.
+
+## Cierre observacional y publicación (2026-12-14)
+
+- **Publicación Git:** entrega 2 de Spec 098 publicada como `4dd41d4` (16 archivos) tras
+  `py_compile` PASS, suite completa `1737 passed, 75 subtests passed` (`111,51 s` bajo
+  `DBG_TELEGRAM=1`, `DBG_TELEGRAM_COMMANDS_ONLY=1`), `git diff --check` limpio, `0` secretos y
+  auditoría independiente read-only `MA-20261214-098-AUDIT` **RATIFICADA**.
+- **Evidencia en vivo de 3,8 días (`2026-12-11 01:30` → `2026-12-14 20:25`, PID `8696`):**
+  `243` eventos `tuning` totales en SQLite (`78` dentro de la ventana exacta de 3,8 días),
+  `10.911` muestras 4028 por minero y `336,70 TH/s` efectivos de flota. Ver
+  [evidencia de margen VNish y permanencia por tier](../../docs/audit/VNISH_HEADROOM_EVIDENCE_20261214_098.md).
+- **Hallazgo vivo detectado en M24:** `7` eventos consecutivos `firmware_settings_corrupted`
+  (`Could not parse file /config/cgminer.conf trailing characters at line 71 column 2`) entre
+  `18:31:22` y `20:21:22` tras el downstep de emergencia térmico de las `18:27:50`; documentado
+  para revisión del operador sin intervenir hardware.
+- **Límites preservados (`[B]`):** prueba en vivo de `/firmware 23` en Telegram, captura AC/térmica
+  física de E2 y métricas de pool por worker siguen pendientes. **Spec 099 sigue bloqueada.**

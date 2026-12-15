@@ -1,6 +1,6 @@
 # Ventanas de entrega y observación
 
-> Tipo: planificación temporal · Revisión: 2026-12-10 · Zona: America/Argentina/Buenos_Aires (UTC-3).
+> Tipo: planificación temporal · Revisión: 2026-12-14 · Zona: America/Argentina/Buenos_Aires (UTC-3).
 
 Las fechas estiman trabajo; no certifican ejecución ni autorizan actuaciones. No
 se crearon recordatorios o automatizaciones al normalizar este documento.
@@ -23,8 +23,9 @@ sin cambiar feature activa. Los plazos siguientes no autorizan intervenciones.
 | Paquete | Diseño / ejecución | Observación / revisión |
 |---|---|---|
 | 095 | Línea base local 24 h / 7 / 30 días completada | Revisión física cuando exista medición sincronizada; pool pendiente de fuente |
-| 098 | Continuar con historial 4028 y VNish, sin depender de una captura AC nueva; importador opcional | Comparar día/noche con cobertura y períodos de carga parecida; no estimar márgenes físicos desde proxies |
-| 099 | 0,5–1 día de preparación tras 098; activación bloqueada por medición física y aprobación manual | ≥60 min vigilados y ≥48 h después de autotune; reservar otra ventana para corrección/reversión |
+| 098 | Publicada (`115f461` + `4dd41d4`) y cerrada en alcance observacional (14/12) | [Evidencia 3,8 d `tuning`/4028](../audit/VNISH_HEADROOM_EVIDENCE_20261214_098.md) (`243` eventos `tuning`); captura AC/E2 y prueba chat `/firmware 23` siguen `[B]` |
+| 100 | `DATA-01` (14/12): capacidad y retención dry-run de backups sin borrado automático | Revisión del dry-run contra los `14,29 GB` reales en `backups/verified/`; borrado real permanece deshabilitado hasta autorización explícita |
+| 099 | Bloqueada por medición física de E2, revisión M24 y aprobación manual | ≥60 min vigilados y ≥48 h después de autotune; reservar otra ventana para corrección/reversión |
 
 Una revisión D+1 requiere un intervalo completo posterior al cambio efectivo y
 comprobar continuidad; llegar al 17/11 no la aprueba automáticamente. Las recargas,

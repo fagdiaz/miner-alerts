@@ -1,6 +1,6 @@
 # Auditoría y evidencia
 
-> Tipo: índice · Revisión:2026-11-16.
+> Tipo: índice · Revisión: 2026-12-14.
 
 ## Historial y gobierno documental
 
@@ -16,6 +16,9 @@ Cada informe describe su propia ventana. Una corrección posterior no borra el r
 
 | Informe | Uso |
 |---|---|
+| [SPEC096_D1_OBSERVATION_20261214](SPEC096_D1_OBSERVATION_20261214.md) | Observación D+1 continua (28,4 días) de Spec 096 bajo calor diurno (`OP-02`) |
+| [VNISH_HEADROOM_EVIDENCE_20261214_098](VNISH_HEADROOM_EVIDENCE_20261214_098.md) | Evidencia 3,8 días de eventos `tuning` VNish y permanencia por tier DC (cierre Spec 098) |
+| [OBSERVABILITY_STACK_AUDIT_20261214](OBSERVABILITY_STACK_AUDIT_20261214.md) | Auditoría estática `[I]` de Dockerfiles, compose y credenciales del stack de observabilidad (`INFRA-01`) |
 | [HASHRATE_HISTORY_20261210_095](HASHRATE_HISTORY_20261210_095.md) | Análisis histórico por minero, elevador y flota; cobertura y datos faltantes |
 | [HASHRATE_SHADOW_20261210_098](HASHRATE_SHADOW_20261210_098.md) | Diagnóstico M23/M24, replay de meta/techo y protocolo de medición E2 |
 | [E2_HISTORY_20261210_098](E2_HISTORY_20261210_098.md) | Reinicios E2 comparados con períodos de horario y carga similares, sin instrumentación física |

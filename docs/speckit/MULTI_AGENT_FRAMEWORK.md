@@ -53,7 +53,7 @@ flowchart TD
 > 1. No usar `&&` ni `||` en PowerShell 5.1 (usar `;` y verificar `$LASTEXITCODE`).
 > 2. Toda invocación a `agy --print` **DEBE** incluir `--settings "{\"useG1Credits\":false}"` para impedir consumo de créditos pagos.
 > 3. Para prompts largos o con comillas, guardar el prompt saneado (sin secretos ni `app/config.json`) en `scratch\<handoff_id>_prompt.md` y pasarlo como argumento directo a `--print (Get-Content -Raw ...)` (en `agy.exe` v1.5+, `--print` recibe el prompt como argumento).
-> 4. Todas las órdenes de auditoría son **de solo lectura (`--sandbox --disable-slash-commands`)** con instrucción explícita de no modificar archivos ni reiniciar el servicio `MinerAlerts`. **No usar `--mode plan` junto a `--print` en auditorías de un solo turno**: en `agy.exe` v1.5+, `--mode plan` antepone `/plan` y dispara un ciclo multi-paso que puede agotar el timeout. Usar `--sandbox --disable-slash-commands` (verificado en vivo `[V]` en `3.2 s`), y limpiar siempre la conversación sintética con `agy conversations clean -y <conversation_id>`.
+> 4. **Nota práctica de `agy.exe v1.5+` en modo no interactivo:** Para auditorías multi-archivo que requieran leer archivos del disco desde una sesión del Orquestador, preferir un **subagente `research` aislado** (sandbox estrictamente de solo lectura sin espera de aprobación interactiva). En invocaciones CLI `agy --print`, omitir `--mode plan` (antepone `/plan` y dispara un bucle multi-paso), incluir siempre `--settings "{\"useG1Credits\":false}"`, usar prompts autocontenidos (`--disable-slash-commands`, verificado `[V]` en `3.2 s`) y limpiar la conversación sintética con `agy conversations clean -y <conversation_id>`.
 
 ### 3.1 Paso 0 — Preflight de Cuotas (`0` tokens, solo lectura)
 

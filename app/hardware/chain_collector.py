@@ -18,10 +18,121 @@ if TYPE_CHECKING:
 
 _logger = logging.getLogger("miner_alerts.hardware.chain_collector")
 
-# In-memory tracking states
+# In-memory tracking states (protegidos con _SELF_HEAL_LOCK fuera de I/O de red/Hashcore)
 _CHAIN_HEALTH_STREAKS: Dict[str, Dict[str, Any]] = {}
 _SETTINGS_HEALTH_TIMESTAMPS: Dict[str, float] = {}
 _SETTINGS_CORRUPTION_ALERTS: Dict[str, float] = {}
+_SETTINGS_CORRUPTION_STREAKS: Dict[str, int] = {}
+_SETTINGS_CORRUPTION_REPAIR_HISTORY: Dict[str, List[float]] = {}
+_SETTINGS_CORRUPTION_PENDING_VERIFY: Dict[str, float] = {}
+_LAST_FLEET_CORRUPTION_REPAIR_TS: float = 0.0
+_SELF_HEAL_LOCK = threading.Lock()
+_COLLECTOR_PROCESS_START_TS: float = time.time()
+
+_CORRUPTION_SELF_HEAL_CODES = frozenset({"duplicate_field_error", "config_parse_failure"})
+
+
+def _lookup_miner_maintenance_snapshot(
+    states: Optional[Dict[str, Any]],
+    state_lock: Optional[threading.Lock],
+    m_name: str,
+    now_ts: float,
+) -> bool:
+    # Mapa states (clave 'name|host:port' o 'name') -> snapshot seguro bajo state_lock -> en mantenimiento/snooze
+    if not states:
+        return False
+
+    def _scan() -> bool:
+        prefix = f"{m_name}|"
+        for k, st_obj in states.items():
+            if k == m_name or str(k).startswith(prefix):
+                if getattr(st_obj, "is_shutdown_maintenance", False):
+                    return True
+                if (getattr(st_obj, "snooze_until_ts", 0.0) or 0.0) > now_ts:
+                    return True
+        return False
+
+    if state_lock is not None:
+        with state_lock:
+            return _scan()
+    return _scan()
+
+
+def _resolve_live_intervention_gov():
+    # Estado de gobernanza -> lee singleton real get_intervention_gov() -> respeta Vnish Libre y reboots_enabled
+    from app.governance.intervention_policy import InterventionGovernance
+
+    try:
+        from app.governance._orchestrator_state import get_intervention_gov
+        gov = get_intervention_gov()
+        if isinstance(gov, InterventionGovernance):
+            return gov
+    except Exception:
+        pass
+    try:
+        import app.miner_monitor as _mm
+        gov = getattr(_mm, "_GLOBAL_INTERVENTION_GOV", None)
+        if isinstance(gov, InterventionGovernance):
+            return gov
+    except Exception:
+        pass
+    return InterventionGovernance()
+
+
+def evaluate_firmware_corruption_self_heal(
+    *,
+    issue_code: Optional[str],
+    streak: int,
+    now_ts: float,
+    config: Optional[dict],
+    qa_mode: bool,
+    qa_allow_actions: bool,
+    gov_allowed: bool,
+    gov_reason: str,
+    process_uptime_s: float,
+    in_maintenance: bool,
+    recent_miner_repairs_24h: List[float],
+    last_fleet_repair_ts: float,
+) -> Tuple[bool, str]:
+    # Diagnóstico de corrupción VNish -> evalúa gates de seguridad y presupuestos -> (ejecutar_reboot, motivo)
+    cfg = config or {}
+    if issue_code not in _CORRUPTION_SELF_HEAL_CODES:
+        return False, "non_parse_corruption"
+    if not bool(cfg.get("firmware_corruption_auto_reboot_enabled", True)):
+        return False, "auto_reboot_disabled"
+
+    confirm_checks = max(1, int(cfg.get("firmware_corruption_confirm_checks", 2)))
+    if streak < confirm_checks:
+        return False, f"awaiting_confirmation_{streak}_of_{confirm_checks}"
+
+    startup_guard_s = max(0.0, float(cfg.get("startup_guard_seconds", 600.0)))
+    if process_uptime_s < startup_guard_s:
+        return False, "startup_guard_active"
+
+    if qa_mode and not qa_allow_actions:
+        return False, "blocked_qa"
+
+    if not gov_allowed:
+        return False, f"blocked_governance:{gov_reason}"
+
+    if in_maintenance:
+        return False, "blocked_maintenance"
+
+    fleet_stagger_s = max(60.0, float(cfg.get("firmware_corruption_fleet_stagger_seconds", 600.0)))
+    if last_fleet_repair_ts > 0.0 and (now_ts - last_fleet_repair_ts) < fleet_stagger_s:
+        return False, "blocked_fleet_stagger"
+
+    cooldown_s = max(600.0, float(cfg.get("firmware_corruption_reboot_cooldown_seconds", 7200.0)))
+    if recent_miner_repairs_24h:
+        last_miner_ts = max(recent_miner_repairs_24h)
+        if (now_ts - last_miner_ts) < cooldown_s:
+            return False, "blocked_cooldown"
+
+    max_24h = max(1, int(cfg.get("firmware_corruption_max_reboots_24h", 2)))
+    if len(recent_miner_repairs_24h) >= max_24h:
+        return False, "blocked_24h_budget"
+
+    return True, "self_heal_approved"
 
 
 def _log(msg: str) -> None:
@@ -172,53 +283,204 @@ def _async_collect_chain_telemetry(
             elif err:
                 _log(f"[CHAIN_TELEMETRY] miner={m_name} host={m_host} error={err}")
 
-            # Spec 080: Firmware Settings Corruption Watchdog (PROP-016)
+            # Spec 080 / 101: Firmware Settings Corruption Watchdog & Autonomous Self-Healing
             try:
-                from app.vnish import check_miner_settings_health
+                from app.vnish import check_miner_settings_health, get_miner_status, safe_resume_mining, safe_restart_mining
                 from app.telegram.fleet_cards import build_firmware_corruption_keyboard
+                from app.governance.intervention_policy import ACTION_REBOOT_L2, should_allow_intervention
+                from app.network.hashcore_client import run_hashcore_cli
+
+                global _LAST_FLEET_CORRUPTION_REPAIR_TS
                 now_ts = time.time()
-                last_chk = _SETTINGS_HEALTH_TIMESTAMPS.get(m_name, 0.0)
-                if now_ts - last_chk >= 300.0:
-                    _SETTINGS_HEALTH_TIMESTAMPS[m_name] = now_ts
+                run_check = False
+                with _SELF_HEAL_LOCK:
+                    last_chk = _SETTINGS_HEALTH_TIMESTAMPS.get(m_name)
+                    if last_chk is None or (now_ts - last_chk) >= 300.0:
+                        _SETTINGS_HEALTH_TIMESTAMPS[m_name] = now_ts
+                        run_check = True
+
+                if run_check:
                     vnish_pw = str(config.get("vnish_api_password", "admin")) if config else "admin"
                     healthy, issue_code, issue_msg = check_miner_settings_health(m_host, vnish_pw, timeout=2.5)
-                    if not healthy and issue_code in ("duplicate_field_error", "config_parse_failure", "http_500_error"):
-                        last_alert = _SETTINGS_CORRUPTION_ALERTS.get(m_name, 0.0)
-                        if now_ts - last_alert >= 900.0:
-                            _SETTINGS_CORRUPTION_ALERTS[m_name] = now_ts
-                            short_id = m_name.replace("S19JPRO-", "").replace("s19jpro-", "").replace("S19-", "")
-                            _log(f"[FIRMWARE_CORRUPT_ALERT] miner={m_name} host={m_host} code={issue_code} msg={issue_msg}")
-                            if bot_token and chat_id and ((not qa_mode) or qa_notify):
-                                alert_text = (
-                                    f"⚠️ *ALERTA DE FIRMWARE: CONFIGURACIÓN BLOQUEADA*\n\n"
-                                    f"• Minero: *{m_name}* (`{m_host}`)\n"
-                                    f"• Diagnóstico: `{issue_code}`\n"
-                                    f"• Detalle: {issue_msg}\n\n"
-                                    f"💡 *Impacto*: El firmware no puede parsear `/config/cgminer.conf`. "
-                                    f"El autoswitcher interno está paralizado y no puede subir de potencia ni modular coolers.\n\n"
-                                    f"👉 *Acción recomendada*: Solicitar reinicio para reconstituir la configuración limpia desde NAND."
-                                )
-                                kb = build_firmware_corruption_keyboard(short_id)
-                                _send_telegram(
-                                    bot_token,
-                                    str(chat_id),
-                                    alert_text,
-                                    "FIRMWARE_CORRUPTION_ALERT",
-                                    f"firmware_corrupt_{short_id}",
-                                    reply_markup=kb,
-                                    is_command=True,
-                                raid=False if "raid" not in locals() else None)
+                    short_id = m_name.replace("S19JPRO-", "").replace("s19jpro-", "").replace("S19-", "")
+                    qa_allow_actions = bool((config or {}).get("qa_allow_real_actions", False))
+
+                    if healthy:
+                        with _SELF_HEAL_LOCK:
+                            _SETTINGS_CORRUPTION_STREAKS[m_name] = 0
+                            pending_since = _SETTINGS_CORRUPTION_PENDING_VERIFY.pop(m_name, None)
+                        if pending_since is not None:
+                            resumed_note = ""
+                            in_maint_post = _lookup_miner_maintenance_snapshot(states, state_lock, m_name, now_ts)
+                            gov_post = _resolve_live_intervention_gov()
+                            gov_ok_post, _ = should_allow_intervention(ACTION_REBOOT_L2, gov_post, now_ts)
+                            can_resume_post = (not qa_mode or qa_allow_actions) and not in_maint_post and gov_ok_post
+                            st_ok, st_data, _ = get_miner_status(m_host, timeout=2.5)
+                            if can_resume_post and st_ok and isinstance(st_data, dict):
+                                m_st = str(st_data.get("miner_state", "")).lower()
+                                r_req = bool(st_data.get("restart_required", False))
+                                if r_req:
+                                    r_ok, _ = safe_restart_mining(m_host, vnish_pw, timeout=4.0)
+                                    resumed_note = " Flag restart_required limpiado." if r_ok else " Reinicio de minado pendiente."
+                                elif m_st == "stopped":
+                                    r_ok, _ = safe_resume_mining(m_host, vnish_pw, timeout=4.0)
+                                    resumed_note = " Minado reanudado automáticamente." if r_ok else " Minado detenido: revisar arranque."
+                            _log(f"[FIRMWARE_SELF_HEAL_VERIFIED] miner={m_name} host={m_host} clean_settings_http_200=True{resumed_note}")
                             if event_store_inst and event_store_inst.available:
                                 event_store_inst.record_event(
                                     occurred_ts=now_ts,
                                     miner_key=f"{m_name}|{m_host}",
                                     miner_name=m_name,
                                     host=m_host,
-                                    event_type="firmware_settings_corrupted",
-                                    severity="warning",
-                                    summary=f"Configuración de firmware corrupta ({issue_code}): {issue_msg}",
-                                    details={"issue_code": issue_code, "issue_msg": issue_msg},
+                                    event_type="firmware_settings_self_healed",
+                                    severity="info",
+                                    summary=f"Configuración VNish reconstituida tras auto-reparación.{resumed_note}",
+                                    details={"repaired_after_s": round(max(0.0, now_ts - pending_since), 1)},
                                 )
+                            if bot_token and chat_id and ((not qa_mode) or qa_notify):
+                                _send_telegram(
+                                    bot_token,
+                                    str(chat_id),
+                                    f"✅ *AUTO-REPARACIÓN VERIFICADA — {m_name}*\n"
+                                    f"`/api/v1/settings` respondió HTTP 200 limpio tras reinicio automático.{resumed_note}",
+                                    "FIRMWARE_CORRUPTION_ALERT",
+                                    f"firmware_healed_{short_id}",
+                                    attention_key=f"firmware_healed_{short_id}",
+                                )
+                    elif issue_code in ("duplicate_field_error", "config_parse_failure", "http_500_error"):
+                        # Snapshot de mantenimiento y gobernanza fuera de _SELF_HEAL_LOCK (sin invertir locks)
+                        in_maint = _lookup_miner_maintenance_snapshot(states, state_lock, m_name, now_ts)
+                        gov = _resolve_live_intervention_gov()
+                        gov_allowed, gov_reason = should_allow_intervention(ACTION_REBOOT_L2, gov, now_ts)
+
+                        with _SELF_HEAL_LOCK:
+                            if issue_code in _CORRUPTION_SELF_HEAL_CODES:
+                                streak = _SETTINGS_CORRUPTION_STREAKS.get(m_name, 0) + 1
+                                _SETTINGS_CORRUPTION_STREAKS[m_name] = streak
+                            else:
+                                # HTTP 500 genérico no acumula confirmación de corrupción de parseo
+                                _SETTINGS_CORRUPTION_STREAKS[m_name] = 0
+                                streak = 0
+
+                            hist = [t for t in _SETTINGS_CORRUPTION_REPAIR_HISTORY.get(m_name, []) if now_ts - t <= 86400.0]
+                            _SETTINGS_CORRUPTION_REPAIR_HISTORY[m_name] = hist
+
+                            should_heal, heal_reason = evaluate_firmware_corruption_self_heal(
+                                issue_code=issue_code,
+                                streak=streak,
+                                now_ts=now_ts,
+                                config=config,
+                                qa_mode=qa_mode,
+                                qa_allow_actions=qa_allow_actions,
+                                gov_allowed=gov_allowed,
+                                gov_reason=gov_reason,
+                                process_uptime_s=max(0.0, now_ts - _COLLECTOR_PROCESS_START_TS),
+                                in_maintenance=in_maint,
+                                recent_miner_repairs_24h=hist,
+                                last_fleet_repair_ts=_LAST_FLEET_CORRUPTION_REPAIR_TS,
+                            )
+                            prev_fleet_ts = _LAST_FLEET_CORRUPTION_REPAIR_TS
+                            if should_heal:
+                                # Reserva atómica de stagger de flota antes de liberar el lock para I/O
+                                _LAST_FLEET_CORRUPTION_REPAIR_TS = now_ts
+
+                        healed_dispatched = False
+                        if should_heal:
+                            hashcore_cfg = (config or {}).get("hashcore", {})
+                            hc_ok, hc_msg = run_hashcore_cli(
+                                hashcore_cfg,
+                                m,
+                                "reboot",
+                                config or {},
+                                qa_mode,
+                                qa_allow_actions,
+                                log_fn=_log,
+                            )
+                            if hc_ok:
+                                healed_dispatched = True
+                                with _SELF_HEAL_LOCK:
+                                    h_cur = [t for t in _SETTINGS_CORRUPTION_REPAIR_HISTORY.get(m_name, []) if now_ts - t <= 86400.0]
+                                    h_cur.append(now_ts)
+                                    _SETTINGS_CORRUPTION_REPAIR_HISTORY[m_name] = h_cur
+                                    _SETTINGS_CORRUPTION_PENDING_VERIFY[m_name] = now_ts
+                                    _SETTINGS_CORRUPTION_STREAKS[m_name] = 0
+                                    _SETTINGS_CORRUPTION_ALERTS[m_name] = now_ts
+                                _log(f"[FIRMWARE_SELF_HEAL] miner={m_name} host={m_host} code={issue_code} streak={streak} action=hashcore_reboot_ok")
+                                if event_store_inst and event_store_inst.available:
+                                    event_store_inst.record_event(
+                                        occurred_ts=now_ts,
+                                        miner_key=f"{m_name}|{m_host}",
+                                        miner_name=m_name,
+                                        host=m_host,
+                                        event_type="firmware_settings_self_heal_reboot",
+                                        severity="warning",
+                                        summary=f"Auto-reparación ejecutada (reboot Hashcore) por {issue_code} ({streak} confirmaciones)",
+                                        details={"issue_code": issue_code, "issue_msg": issue_msg, "streak": streak},
+                                    )
+                                if bot_token and chat_id and ((not qa_mode) or qa_notify):
+                                    _send_telegram(
+                                        bot_token,
+                                        str(chat_id),
+                                        f"🔧 *AUTO-REPARACIÓN DE FIRMWARE — {m_name}*\n"
+                                        f"• Diagnóstico confirmado ({streak} checks): `{issue_code}`\n"
+                                        f"• Acción: Reinicio automático vía Hashcore ejecutado para reconstituir `/config/cgminer.conf` desde NAND.\n"
+                                        f"• Verificación post-arranque en curso.",
+                                        "FIRMWARE_CORRUPTION_ALERT",
+                                        f"firmware_self_heal_{short_id}",
+                                        attention_key=f"firmware_self_heal_{short_id}",
+                                    )
+                            else:
+                                with _SELF_HEAL_LOCK:
+                                    if _LAST_FLEET_CORRUPTION_REPAIR_TS == now_ts:
+                                        _LAST_FLEET_CORRUPTION_REPAIR_TS = prev_fleet_ts
+                                _log(f"[FIRMWARE_SELF_HEAL_FAILED] miner={m_name} host={m_host} reason={hc_msg}")
+                                heal_reason = f"hashcore_failed:{hc_msg}"
+
+                        if not healed_dispatched:
+                            alert_cooldown = max(900.0, float((config or {}).get("firmware_corruption_alert_cooldown_seconds", 3600.0)))
+                            send_alert_now = False
+                            with _SELF_HEAL_LOCK:
+                                last_alert = _SETTINGS_CORRUPTION_ALERTS.get(m_name)
+                                if last_alert is None or (now_ts - last_alert) >= alert_cooldown:
+                                    _SETTINGS_CORRUPTION_ALERTS[m_name] = now_ts
+                                    send_alert_now = True
+                            if send_alert_now:
+                                _log(f"[FIRMWARE_CORRUPT_ALERT] miner={m_name} host={m_host} code={issue_code} streak={streak} heal_gate={heal_reason} msg={issue_msg}")
+                                if bot_token and chat_id and ((not qa_mode) or qa_notify):
+                                    status_hint = (
+                                        "Auto-reparación armada: se reiniciará automáticamente al confirmar en la próxima revisión."
+                                        if heal_reason.startswith("awaiting_confirmation_")
+                                        else f"Auto-reparación en espera (`{heal_reason}`). Podés reiniciar manualmente."
+                                    )
+                                    alert_text = (
+                                        f"⚠️ *ALERTA DE FIRMWARE: CONFIGURACIÓN BLOQUEADA*\n\n"
+                                        f"• Minero: *{m_name}* (`{m_host}`)\n"
+                                        f"• Diagnóstico: `{issue_code}`\n"
+                                        f"• Detalle: {issue_msg}\n\n"
+                                        f"💡 *Impacto*: El firmware no puede parsear `/config/cgminer.conf`.\n"
+                                        f"👉 *Estado*: {status_hint}"
+                                    )
+                                    kb = build_firmware_corruption_keyboard(short_id)
+                                    _send_telegram(
+                                        bot_token,
+                                        str(chat_id),
+                                        alert_text,
+                                        "FIRMWARE_CORRUPTION_ALERT",
+                                        f"firmware_corrupt_{short_id}",
+                                        reply_markup=kb,
+                                        attention_key=f"firmware_corrupt_{short_id}",
+                                    )
+                                if event_store_inst and event_store_inst.available:
+                                    event_store_inst.record_event(
+                                        occurred_ts=now_ts,
+                                        miner_key=f"{m_name}|{m_host}",
+                                        miner_name=m_name,
+                                        host=m_host,
+                                        event_type="firmware_settings_corrupted",
+                                        severity="warning",
+                                        summary=f"Configuración de firmware corrupta ({issue_code}): {issue_msg}",
+                                        details={"issue_code": issue_code, "issue_msg": issue_msg, "streak": streak, "heal_gate": heal_reason},
+                                    )
             except Exception as _fsc_exc:
                 _log(f"[FIRMWARE_WATCHDOG_ERR] miner={m_name}: {_fsc_exc}")
 

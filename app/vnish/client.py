@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
@@ -9,6 +10,21 @@ import requests
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_HTTP_TIMEOUT = 2.5  # Seconds per request (R2 constraint)
+
+# Serialización por host para evitar colisiones concurrentes sobre /config/cgminer.conf
+_HOST_SETTINGS_LOCKS_GUARD = threading.Lock()
+_HOST_SETTINGS_LOCKS: Dict[str, threading.Lock] = {}
+
+
+def _get_host_settings_lock(host: str) -> threading.Lock:
+    # Host de minero -> obtiene o crea lock exclusivo por IP -> serializa escrituras /api/v1/settings
+    key = str(host or "").strip()
+    with _HOST_SETTINGS_LOCKS_GUARD:
+        lock = _HOST_SETTINGS_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _HOST_SETTINGS_LOCKS[key] = lock
+        return lock
 
 
 def mask_secret(secret: Optional[str]) -> str:
@@ -156,26 +172,20 @@ def safe_set_fan_duty(
     duty_percent: int,
     timeout: float = DEFAULT_HTTP_TIMEOUT,
 ) -> Tuple[bool, Optional[str]]:
-    """
-    High-level transactional helper:
-    1. Authenticate (unlock)
-    2. Modulate fan duty in manual mode
-    3. Ensure session is locked in finally block
-    
-    Returns: (success: bool, error_message: Optional[str])
-    """
-    token = None
-    try:
-        ok, token, err = unlock_miner(host, password, timeout=timeout)
-        if not ok or not token:
-            return False, f"unlock_failed: {err}"
-        return set_manual_fan_duty(host, token, duty_percent, timeout=timeout)
-    finally:
-        if token:
-            try:
-                lock_miner(host, token, timeout=timeout)
-            except Exception:
-                pass
+    # Solicitud de PWM manual -> serializa por host, autentica y aplica cooling -> (ok, err)
+    with _get_host_settings_lock(host):
+        token = None
+        try:
+            ok, token, err = unlock_miner(host, password, timeout=timeout)
+            if not ok or not token:
+                return False, f"unlock_failed: {err}"
+            return set_manual_fan_duty(host, token, duty_percent, timeout=timeout)
+        finally:
+            if token:
+                try:
+                    lock_miner(host, token, timeout=timeout)
+                except Exception:
+                    pass
 
 
 def get_summary_cooling(
@@ -395,40 +405,129 @@ def safe_set_miner_preset(
     min_preset: Optional[str] = None,
     auto_restart_mining: bool = False,
 ) -> Tuple[bool, Optional[str]]:
-    """
-    Transactional wrapper for preset change:
-    1. Authenticate (unlock)
-    2. Modulate overclock preset
-    3. Ensure session is locked in finally block
-    
-    Returns: (success: bool, error_message: Optional[str])
-    """
-    token = None
+    # Solicitud de preset -> serializa por host, autentica y aplica overclock -> (ok, err)
+    with _get_host_settings_lock(host):
+        token = None
+        try:
+            ok, token, err = unlock_miner(host, password, timeout=timeout)
+            if not ok or not token:
+                return False, f"unlock_failed: {err}"
+            kwargs: Dict[str, Any] = {}
+            if auto_restart_mining:
+                kwargs["auto_restart_mining"] = auto_restart_mining
+            if top_preset is not None:
+                kwargs["top_preset"] = top_preset
+            if min_preset is not None:
+                kwargs["min_preset"] = min_preset
+            return set_miner_preset(
+                host,
+                token,
+                preset_name,
+                timeout=timeout,
+                clamp_top_preset=clamp_top_preset,
+                **kwargs,
+            )
+        finally:
+            if token:
+                try:
+                    lock_miner(host, token, timeout=timeout)
+                except Exception:
+                    pass
+
+
+def set_preset_and_fan(
+    host: str,
+    token: str,
+    preset_name: str,
+    fan_duty: Optional[int] = None,
+    timeout: float = DEFAULT_HTTP_TIMEOUT,
+    session: Optional[requests.Session] = None,
+    clamp_top_preset: bool = True,
+    top_preset: Optional[str] = None,
+    min_preset: Optional[str] = None,
+    auto_restart_mining: bool = False,
+) -> Tuple[bool, Optional[str]]:
+    # Preset y PWM opcional -> envía un único POST atómico a /api/v1/settings -> evita colisión en cgminer.conf
+    url = f"http://{host}/api/v1/settings"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    clean_preset = str(preset_name).upper().rstrip("W").strip()
+    overclock_dict: Dict[str, Any] = {"preset": clean_preset}
+    switcher_dict: Dict[str, Any] = {}
+    if top_preset is not None:
+        switcher_dict["top_preset"] = str(top_preset).upper().rstrip("W").strip()
+    elif clamp_top_preset:
+        switcher_dict["top_preset"] = clean_preset
+    if min_preset is not None:
+        switcher_dict["min_preset"] = str(min_preset).upper().rstrip("W").strip()
+    if switcher_dict:
+        overclock_dict["preset_switcher"] = switcher_dict
+
+    miner_payload: Dict[str, Any] = {"overclock": overclock_dict}
+    if fan_duty is not None:
+        clamped_duty = max(30, min(100, int(fan_duty)))
+        miner_payload["cooling"] = {
+            "mode": {"name": "manual", "param": clamped_duty}
+        }
+
+    requester = session or requests
     try:
-        ok, token, err = unlock_miner(host, password, timeout=timeout)
-        if not ok or not token:
-            return False, f"unlock_failed: {err}"
-        kwargs: Dict[str, Any] = {}
-        if auto_restart_mining:
-            kwargs["auto_restart_mining"] = auto_restart_mining
-        if top_preset is not None:
-            kwargs["top_preset"] = top_preset
-        if min_preset is not None:
-            kwargs["min_preset"] = min_preset
-        return set_miner_preset(
-            host,
-            token,
-            preset_name,
-            timeout=timeout,
-            clamp_top_preset=clamp_top_preset,
-            **kwargs,
-        )
-    finally:
-        if token:
-            try:
-                lock_miner(host, token, timeout=timeout)
-            except Exception:
-                pass
+        resp = requester.post(url, headers=headers, json={"miner": miner_payload}, timeout=timeout)
+        if resp.status_code == 200:
+            if auto_restart_mining:
+                try:
+                    data = resp.json()
+                    if isinstance(data, dict) and data.get("restart_required"):
+                        restart_ok, restart_err = restart_mining(host, token, timeout=timeout, session=session)
+                        if not restart_ok:
+                            return True, f"preset_set_but_restart_failed: {restart_err}"
+                except Exception:
+                    pass
+            return True, None
+        return False, f"http_status_{resp.status_code}"
+    except requests.exceptions.Timeout:
+        return False, "connection_timeout"
+    except Exception as exc:
+        return False, f"request_error: {type(exc).__name__}"
+
+
+def safe_set_preset_and_fan(
+    host: str,
+    password: str,
+    preset_name: str,
+    fan_duty: Optional[int] = None,
+    timeout: float = DEFAULT_HTTP_TIMEOUT,
+    clamp_top_preset: bool = True,
+    top_preset: Optional[str] = None,
+    min_preset: Optional[str] = None,
+    auto_restart_mining: bool = False,
+) -> Tuple[bool, Optional[str]]:
+    # Transacción combinada -> serializa por host en un único unlock/POST/lock -> (ok, err)
+    with _get_host_settings_lock(host):
+        token = None
+        try:
+            ok, token, err = unlock_miner(host, password, timeout=timeout)
+            if not ok or not token:
+                return False, f"unlock_failed: {err}"
+            return set_preset_and_fan(
+                host,
+                token,
+                preset_name,
+                fan_duty=fan_duty,
+                timeout=timeout,
+                clamp_top_preset=clamp_top_preset,
+                top_preset=top_preset,
+                min_preset=min_preset,
+                auto_restart_mining=auto_restart_mining,
+            )
+        finally:
+            if token:
+                try:
+                    lock_miner(host, token, timeout=timeout)
+                except Exception:
+                    pass
 
 
 def get_overclock_settings(

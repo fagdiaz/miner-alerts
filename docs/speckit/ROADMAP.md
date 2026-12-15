@@ -1,6 +1,6 @@
 # Backlog y prioridades
 
-> Tipo: planificación vigente · Revisión: 2026-12-10.
+> Tipo: planificación vigente · Revisión: 2026-12-14.
 
 La feature activa se determina mediante [.specify/feature.json](../../.specify/feature.json).
 La secuencia y los gates están en [SPEC_PROGRAM](SPEC_PROGRAM.md); las ventanas en
@@ -8,14 +8,16 @@ La secuencia y los gates están en [SPEC_PROGRAM](SPEC_PROGRAM.md); las ventanas
 
 ## Estado documentado
 
-| Paquete | Estado al corte 10/12/2026 |
+| Paquete | Estado al corte 14/12/2026 |
 |---|---|
 | 093 | Publicada como `0695385` |
-| 094 | Publicada como `a8ce841`; respaldo automático de 03:00 verificado |
-| 096 | Publicada como `3028a18`, desplegada y observada 660.1 s; D+1 pendiente |
+| 094 | Publicada como `a8ce841`; respaldo automático de 03:00 verificado (`14,29 GB` acumulados al 14/12) |
+| 096 | Publicada como `3028a18`; [observación D+1 de 28,4 días cumplida](../audit/SPEC096_D1_OBSERVATION_20261214.md) (`OP-02` `[V]`) |
 | 097 | Publicada como `f9e907b`; gate técnico y entrega observada |
 | 095 | Análisis local de 24 h/7/30 d; faltan series físicas y de pool |
-| 098 | [Evidencia VNish en producción](../../specs/098-vnish-headroom-evidence/evidence.md) y [cruce histórico E2](../audit/E2_HISTORY_20261210_098.md); causa física indeterminada |
+| 098 | Publicada (`115f461` + `4dd41d4`) y cerrada en alcance observacional: [evidencia 3,8 d `tuning`/4028](../audit/VNISH_HEADROOM_EVIDENCE_20261214_098.md); causa física E2 sigue indeterminada (`[B]`) |
+| 100 | Implementada, validada (`1746 + 75` PASS), auditada (`MA-20261214-100-AUDIT-R2` `RATIFICADO`) y dry-run en vivo verificado (`31` copias / `14,29 GiB` / `13` liberables = `5,28 GiB`, `0` borrados); publicación Git manual pendiente |
+| Gobernanza | Constitución `v2.0.0`, marco CLI `Gemini-Only` y 6 skills publicadas como `6834fb3` |
 
 El [corte de producción](../operations/PRODUCTION_BASELINE.md) centraliza números,
 techos y límites. La secuencia 096 antes de 095 responde al incidente de planta y
@@ -25,13 +27,14 @@ no altera la numeración histórica de las specs.
 
 | ID | Prioridad | Trabajo | Evidencia de cierre |
 |---|---|---|---|
-| OP-01 | P0 | Diagnosticar los chain breaks físicos de M26 y validar su contención a 2300 W | Registro de fuenteAC / PSU / conexiones y ventana sostenida; sin inferirAC desdeDC |
-| OP-02 | P0 | Completar observación D+1 del arreglo 096 bajo calor diurno | Historial continuo, temperaturas, placas, intervenciones y TH efectivos |
-| DATA-01 | P1 | Definir capacidad y retención de backups | Dry-run revisado y conservación de generaciones verificadas; sin borrado automático habilitado por esta edición |
-| PERF-01 | P1 | 095: análisis local ejecutado; falta instrumentación y evidencia de pool | [Informe 24 h / 7 / 30 días](../audit/HASHRATE_HISTORY_20261210_095.md); AC/ambiente sincronizados y dificultad por worker pendientes |
-| PERF-02 | P1 | 098: avanzar con 4028, uptime, eventos y [transiciones nativas](../audit/VNISH_TRANSITIONS_20261210_098.md); captura física opcional | Comparar períodos equivalentes por minero, par y flota; reportar causa indeterminada cuando corresponda; sin actuadores |
-| PERF-03 | P2 | 099: piloto individual dentro de los techos vigentes, bloqueado hasta 095/098 y validación física | Mejora de TH efectivos sin degradación eléctrica/térmica, de estabilidad ni del equipo vecino |
-| INFRA-01 | P2 | Revalidar el stack opcional de observabilidad | Dockerfile y publicación de puertos contrastados; no certificar stack por mera presencia de manifiestos |
+| OP-01 | P0 | Diagnosticar los chain breaks físicos de M26 / E2 y validar su contención a 2300 W (`[B]` físico; 28,4 d confirman persistencia en E2) | Registro de fuente AC / PSU / conexiones y ventana sostenida; sin inferir AC desde DC |
+| OP-02 | P0 | ~~Completar observación D+1 del arreglo 096 bajo calor diurno~~ **CERRADO (`[V]`)** | [Observación continua 28,4 d](../audit/SPEC096_D1_OBSERVATION_20261214.md): `0` reboots L2, `343,72 TH/s` efectivos, E1 estable |
+| OP-03 | P1 | ~~Revisar corrupción `/config/cgminer.conf` en `S19JPRO-24`~~ **RESUELTO y DESPLEGADO (`[V]`):** M24 reparado (`HTTP 200`, ViaBTC activo) + Spec 101 cargada en `MinerAlerts` (`PID 3248`) | [Evidencia 101](../../specs/101-vnish-settings-corruption-self-heal/evidence.md); pendiente solo Git manual |
+| DATA-01 | P1 | **Spec 100 implementada y validada (`[I]` + dry-run `[V]`):** capacidad y retención dry-run de backups (`14,29 GiB` / `13` liberables = `5,28 GiB`, sin borrado automático) | [Evidencia 100](../../specs/100-backup-retention-governance/evidence.md); pendiente publicación Git manual y decisión de operador si aplica limpieza manual |
+| PERF-01 | P1 | 095: análisis local ejecutado; falta instrumentación y evidencia de pool (`[B]` externo) | [Informe 24 h / 7 / 30 días](../audit/HASHRATE_HISTORY_20261210_095.md); AC/ambiente sincronizados y dificultad por worker pendientes |
+| PERF-02 | P1 | ~~098: avanzar con 4028, uptime, eventos y transiciones nativas~~ **CERRADO en alcance observacional (`[V]`)** | `4dd41d4` + [evidencia 3,8 d `tuning`/4028](../audit/VNISH_HEADROOM_EVIDENCE_20261214_098.md); captura física opcional `[B]` |
+| PERF-03 | P2 | 099: piloto individual dentro de los techos vigentes, **bloqueado** hasta validación física y aprobación manual | Mejora de TH efectivos sin degradación eléctrica/térmica, de estabilidad ni del equipo vecino |
+| INFRA-01 | P2 | Revalidar el stack opcional de observabilidad (**auditado estáticamente `[I]`**; 5 P1 abiertos en Dockerfiles/compose) | [Auditoría estática 14/12](../audit/OBSERVABILITY_STACK_AUDIT_20261214.md); corregir rutas post-091 y exposición Grafana antes de usar |
 
 Los incidentes P0/P1 interrumpen la expansión de funcionalidades. Mantener las
 protecciones, la regulación nativa y la separación de diagnósticos y actuaciones.

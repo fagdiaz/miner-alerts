@@ -25,9 +25,11 @@ from app.vnish.client import (
     safe_resume_mining,
     safe_set_fan_duty,
     safe_set_miner_preset,
+    safe_set_preset_and_fan,
     safe_stop_mining,
     set_manual_fan_duty,
     set_miner_preset,
+    set_preset_and_fan,
     stop_mining,
     unlock_miner,
 )
@@ -105,9 +107,11 @@ __all__ = [
     "safe_resume_mining",
     "safe_set_fan_duty",
     "safe_set_miner_preset",
+    "safe_set_preset_and_fan",
     "safe_stop_mining",
     "set_manual_fan_duty",
     "set_miner_preset",
+    "set_preset_and_fan",
     "stop_mining",
     "unlock_miner",
 ]

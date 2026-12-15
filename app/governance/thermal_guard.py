@@ -292,6 +292,7 @@ def process_emergency_thermal_guard(
 
     from app.vnish.client import (
         safe_set_miner_preset as _default_set_preset,
+        safe_set_preset_and_fan as _default_set_preset_and_fan,
         safe_stop_mining as _default_stop_mining,
         safe_restart_mining as _default_resume_mining,
         safe_set_fan_duty as _default_set_fan,
@@ -308,13 +309,17 @@ def process_emergency_thermal_guard(
     log = log_fn or _default_log
     sender = send_telegram_fn or _default_send_tg
 
-    def send_tg(token: str, chat: str, message: str, kind: str, key: str) -> None:
-        # Single detection-loop owner. Separate slots preserve first critical alerts.
+    def send_tg(token: str, chat: str, message: str, kind: str, key: str, *, use_attention: bool = False) -> None:
+        # Evento térmico -> respeta cooldown local y attention_key en producción -> evita spam repetido
         sent = getattr(state, "_thermal_notification_times", {})
         cooldown = max(0.0, float(config.get("thermal_notification_cooldown_seconds", 900.0)))
         if key in sent and now_ts - sent[key] < cooldown:
             return
-        sender(token, chat, message, kind, f"{key}_{name}")
+        reason = f"{key}_{name}"
+        if use_attention and send_telegram_fn is None:
+            sender(token, chat, message, kind, reason, attention_key=reason)
+        else:
+            sender(token, chat, message, kind, reason)
         sent[key] = now_ts
         state._thermal_notification_times = sent
 
@@ -324,7 +329,7 @@ def process_emergency_thermal_guard(
             send_tg(bot_token, str(chat_id),
                     f"⚠️ Protección térmica: {name}. {action} falló ({error}). "
                     "No se confirmó la acción; se mantiene la protección y se reintentará.",
-                    "THERMAL_GUARD", f"thermal_failure_{action}")
+                    "THERMAL_GUARD", f"thermal_failure_{action}", use_attention=True)
 
     if decision.action == ACTION_EMERGENCY_DOWNSTEP:
         target_preset = decision.target_preset or "2500"
@@ -339,19 +344,33 @@ def process_emergency_thermal_guard(
         if qa_mode:
             log(f"[THERMAL_GUARD] (QA) EMERGENCY DOWNSTEP for {name} to {target_preset}W (temp={max_temp_c:.1f}°C)")
         else:
-            # Preserve native thermal downshifts below the emergency ceiling.
-            ok_p, err_p = set_preset(
-                host,
-                vnish_pw,
-                target_preset,
-                clamp_top_preset=True,
-                top_preset=target_preset,
-                min_preset="1740",
-            )
-            ok_f, err_f = set_fan(host, vnish_pw, 100)
-            state.governor_duty = 100
-            state.governor_last_change_ts = now_ts
-            state.governor_holds = 0
+            # En producción combinar preset + cooling en un único POST atómico para no corromper cgminer.conf
+            if safe_set_preset_fn is None and safe_set_fan_fn is None:
+                fan_arg = None if getattr(state, "governor_duty", None) == 100 else 100
+                ok_p, err_p = _default_set_preset_and_fan(
+                    host,
+                    vnish_pw,
+                    target_preset,
+                    fan_duty=fan_arg,
+                    clamp_top_preset=True,
+                    top_preset=target_preset,
+                    min_preset="1740",
+                )
+                ok_f = ok_p
+            else:
+                ok_p, err_p = set_preset(
+                    host,
+                    vnish_pw,
+                    target_preset,
+                    clamp_top_preset=True,
+                    top_preset=target_preset,
+                    min_preset="1740",
+                )
+                ok_f, err_f = set_fan(host, vnish_pw, 100)
+            if ok_f:
+                state.governor_duty = 100
+                state.governor_last_change_ts = now_ts
+                state.governor_holds = 0
             log(
                 f"[THERMAL_GUARD] EMERGENCY DOWNSTEP dispatched for {name} to {target_preset}W "
                 f"(temp={max_temp_c:.1f}°C): preset_ok={ok_p} err={err_p} fans_100_ok={ok_f}"
@@ -392,9 +411,10 @@ def process_emergency_thermal_guard(
         else:
             ok_s, err_s = stop_mining(host, vnish_pw)
             ok_f, err_f = set_fan(host, vnish_pw, 100)
-            state.governor_duty = 100
-            state.governor_last_change_ts = now_ts
-            state.governor_holds = 0
+            if ok_f:
+                state.governor_duty = 100
+                state.governor_last_change_ts = now_ts
+                state.governor_holds = 0
             log(
                 f"[THERMAL_GUARD] EMERGENCY PAUSE dispatched for {name} "
                 f"(temp={max_temp_c:.1f}°C): stop_ok={ok_s} err={err_s} fans_100_ok={ok_f}"
@@ -425,8 +445,19 @@ def process_emergency_thermal_guard(
         if qa_mode:
             log(f"[THERMAL_GUARD] (QA) RESUME MINING for {name} at {resume_preset}W (temp={max_temp_c:.1f}°C)")
         else:
-            ok_p, err_p = set_preset(host, vnish_pw, resume_preset, clamp_top_preset=True,
-                                     top_preset=resume_preset, min_preset="1740")
+            if safe_set_preset_fn is None and safe_set_fan_fn is None:
+                ok_p, err_p = _default_set_preset_and_fan(
+                    host,
+                    vnish_pw,
+                    resume_preset,
+                    fan_duty=100,
+                    clamp_top_preset=True,
+                    top_preset=resume_preset,
+                    min_preset="1740",
+                )
+            else:
+                ok_p, err_p = set_preset(host, vnish_pw, resume_preset, clamp_top_preset=True,
+                                         top_preset=resume_preset, min_preset="1740")
             if not ok_p:
                 state.thermal_pause_until_ts = now_ts + 180.0
                 failed("RESUME_PRESET", err_p)
@@ -438,10 +469,14 @@ def process_emergency_thermal_guard(
                 state.thermal_pause_until_ts = now_ts + 180.0
                 failed("RESUME", err_r)
                 return ACTION_PAUSED_COOLING
-            set_fan(host, vnish_pw, 100)
-            state.governor_duty = 100
-            state.governor_last_change_ts = now_ts
-            state.governor_holds = 0
+            if safe_set_preset_fn is not None or safe_set_fan_fn is not None:
+                ok_f, _ = set_fan(host, vnish_pw, 100)
+            else:
+                ok_f = ok_p
+            if ok_f:
+                state.governor_duty = 100
+                state.governor_last_change_ts = now_ts
+                state.governor_holds = 0
             log(
                 f"[THERMAL_GUARD] RESUMED MINING for {name} at {resume_preset}W "
                 f"(temp={max_temp_c:.1f}°C): resume_ok={ok_r} err={err_r}"
@@ -489,6 +524,8 @@ def process_emergency_thermal_guard(
             )
 
         if not qa_mode and not ok_p:
+            backoff_s = max(300.0, float(config.get("thermal_unclamp_retry_backoff_seconds", 900.0)))
+            state.thermal_lockout_until_ts = now_ts + backoff_s
             failed("UNCLAMP", err_p)
             return decision.action
         state.thermal_lockout_until_ts = None

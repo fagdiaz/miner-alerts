@@ -1,30 +1,19 @@
-# Miner Alerts — Handoff 14/12/2026 (Gobernanza v2.0.0 + 098 en producción)
+# Miner Alerts — Handoff 14/12/2026 (Specs 100 & 101 desplegadas en PID 3248)
 
-**Modo activo:** `Gemini-Only` (Pool B · Antigravity `agy.exe`) por cuota limitada de Codex y `3p-weekly = 0%`.
-**Modelo recomendado:** `Gemini 4 Neon (High)` como Orquestador & Integrador (`Local AGY`), con `Gemini 4 Carbon (High)` por CLI (`--sandbox --disable-slash-commands --settings "{\"useG1Credits\":false}"`) para auditorías independientes read-only.
+**Modo activo:** `Gemini-Only` (Pool B · Antigravity). Cuota (`agy usage --json`): `gemini-5h ~58%` (reset `2026-12-15T01:50:02Z`), `gemini-weekly ~69%`, `3p-weekly 0%`.
+**Modelo recomendado:** `Gemini 4 Neon (High)` (`Local AGY`) + subagente `research` aislado para auditorías independientes read-only.
 
-## Estado Actual Verificado (14/12/2026)
+## Estado Actual Verificado en Producción (14/12/2026 22:34 UTC-3)
 
-1. **Gobernanza y Metodología actualizadas (solo docs/skills, sin impacto en runtime):**
-   - Leer `.specify/memory/constitution.md` (`v2.0.0`), `AGENTS.md` y `docs/speckit/MULTI_AGENT_FRAMEWORK.md`.
-   - Skills nuevas en `.agents/skills/`: `agent-orchestrator`, `agent-auditor-architect`, `agent-debugger`, `agent-hardening-tester`, `speckit-code-audit`, `speckit-doc-audit`; `speckit-stabilize` actualizada.
-   - Preflight de cuota verificado (`agy usage --json`): `gemini-weekly ~82%`, `gemini-5h ~30%` (reset `2026-12-14T20:50:02Z`), `3p-weekly 0%`.
-2. **Feature activa (`098-vnish-headroom-evidence`) publicada (`4dd41d4`) y activa en producción:**
-   - Leer `specs/098-vnish-headroom-evidence/evidence.md` (sección final): colector persiste eventos `tuning` (180 en SQLite) y `/firmware <id>` los expone sin generar alertas ni accionar hardware; preflight 8/8 y `1737 + 75` pruebas PASS.
-   - Servicio `MinerAlerts` confirmado `RUNNING` (PID `8696`, arranque `2026-12-11 01:29:48`, `tick_sequence=10399`, `queue_depth=0`, 4/4 mineros con 3/3 cadenas en `logs/out.log`).
-   - Queda pendiente en 098: prueba opcional de `/firmware 23` en el chat (no recargar solo por eso) y decisión del operador sobre publicación manual en Git.
-3. **Publicación Git completada (14/12/2026):**
-   - Spec 098 entrega 2 publicada como `4dd41d4` (`1737 + 75` pruebas PASS, 243 eventos `tuning` verificados en SQLite, auditoría read-only `MA-20261214-098-AUDIT` RATIFICADA).
-   - Gobernanza `v2.0.0` + 6 skills + `speckit-stabilize` publicada en commit separado tras auditoría `MA-20261214-01-R2` RATIFICADA.
-4. **Restricciones vigentes:**
-   - No tocar perfiles, ventilación, guardrails, `app/config.json` ni activar Spec 099 sin cumplir sus gates (095/098 cerradas, margen físico verificado y autorización explícita).
-   - Sin commit ni push automáticos.
-
----
-
-## Contexto Histórico Resumido (10/12/2026 — 097 publicada y 098 entrega offline)
-
-- `097` publicada como `f9e907b` (`STABILIZATION_REPORT_20261210_097.md`, 8/8, `1712+75`, 23 slots confirmados).
-- `098` entrega 1 offline publicada como `115f461` (`STABILIZATION_REPORT_20261210_098.md`, 8/8, `1733+75`).
-- `095` analítica en `docs/audit/HASHRATE_HISTORY_20261210_095.md` (`342.05 TH/s` efectivos 7d; E2 concentra reinicios compartidos; faltan AC/ambiente/pool).
-- `098` análisis histórico en `docs/audit/E2_HISTORY_20261210_098.md` y `docs/audit/VNISH_TRANSITIONS_20261210_098.md` (causa física E2 indeterminada; importador físico opcional).
+1. **`MinerAlerts` recargado y activo (`PID 3248`):**
+   - `nssm restart MinerAlerts` (`RC=0` a las `22:32:45`) con lease de watchdog (`--maintenance-seconds 180` -> `--clear-maintenance`), `SERVICE_RUNNING`, `EVENT_STORE schema=7`, `Startup safety guard` 600s, `monitor_watchdog.py --no-notify` `RC=0`.
+   - En memoria están activas **Spec 101** (`OP-03`: lock por host + single-POST `safe_set_preset_and_fan`, anti-spam `AttentionJournal`, backoff `UNCLAMP` y auto-reparación con gates) y **Spec 100** (`DATA-01`: capacidad y retención dry-run de backups).
+2. **Flota en vivo (4/4 `mining`, 12/12 placas, `367,81 TH/s`):**
+   - `S19JPRO-23`: `95,47 TH/s` · `2499 W` · `83 °C`
+   - `S19JPRO-24`: `83,93 TH/s` · `1998 W` · `83 °C` · `GET /api/v1/settings` `HTTP 200` · `restart_required=False` (reparado y estable)
+   - `S19JPRO-25`: `81,67 TH/s` · `1848 W` · `81 °C`
+   - `S19JPRO-26`: `106,74 TH/s` · `2149 W` · `80 °C`
+3. **Validación acumulada:** `pytest` **1764 passed, 75 subtests passed** (`0` fallos), `MA-20261214-100-AUDIT-R2` **`RATIFICADO`**, `MA-20261214-101-AUDIT-R2` **`RATIFICADO`**.
+4. **Pendiente manual del operador:**
+   - **Publicación Git manual** en 3 commits separados: (a) cierres observacionales `OP-02`/098 + auditoría `INFRA-01`, (b) Spec 100 (`DATA-01`), (c) Spec 101 (`OP-03`).
+   - Siguiente candidato de ingeniería tras publicar: corregir los 5 P1 de `INFRA-01` (Dockerfiles post-091 y Grafana) o esperar mediciones físicas de E2 (`OP-01`).

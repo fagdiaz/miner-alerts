@@ -1,3 +1,13 @@
+## [2026-12-14] Spec 101 (`OP-03`) — Reparación en vivo M24, prevención single-POST y auto-reparación de `/config/cgminer.conf`
+
+- **Incidente en vivo (`S19JPRO-24`, `18:27–21:41 UTC-3`):** tras `EMERGENCY DOWNSTEP` (`18:27:50`), dos `POST /api/v1/settings` consecutivos sin lock por host (`set_preset` + `set_fan(100)`) corrompieron `/config/cgminer.conf` (`trailing characters at line 71 column 2`, `HTTP 500`), paralizando `UNCLAMP` y generando spam en Telegram cada 15–20 min (`is_command=True` en `chain_collector.py` saltando `AttentionJournal` + reintento sin backoff en `thermal_guard.py`).
+- **Reparación en vivo (`[V]`):** reinicio de hardware vía Hashcore CLI (`RC=0`) + `mining/restart`; verificado `GET /api/v1/settings` `HTTP 200` limpio (`preset=2000`, `top=2500`, `min=1740`, `restart_required=False`), pools ViaBTC activas y `S19JPRO-24` minando `3/3` placas (`~75+ TH/s`, `60–62 °C`).
+- **Prevención, anti-spam y auto-reparación (`[I]`):**
+  - `app/vnish/client.py`: lock exclusivo por host (`_get_host_settings_lock`) y helper atómico single-POST `safe_set_preset_and_fan`.
+  - `app/governance/thermal_guard.py`: uso de single-POST atómico en `DOWNSTEP`/`RESUME` (omitiendo `cooling` si PWM ya es `100 %`), actualización condicional de `governor_duty` solo si `ok_f=True`, backoff de `900 s` en `UNCLAMP` ante fallo y `attention_key`.
+  - `app/hardware/chain_collector.py`: remoción de `is_command=True`/`raid=`, cooldown `3600 s` + `attention_key`, y auto-reparación segura (`evaluate_firmware_corruption_self_heal`) protegida con `_SELF_HEAL_LOCK`, `2` confirmaciones consecutivas de parseo (`http_500_error` resetea streak), `startup_guard_seconds`, `qa_mode`, `get_intervention_gov()` (`ACTION_REBOOT_L2`), mantenimiento/snooze bajo `state_lock` (`name|host:port`), stagger `600 s`, cooldown `7200 s`, tope `2/24 h` y verificación/reanudación post-arranque.
+- **Validación, auditoría y despliegue (`[V]`):** `py_compile` PASS (`6` archivos), `pytest` completo **1764 passed, 75 subtests passed** (`107,81 s`), `git diff --check` limpio, auditoría adversarial `MA-20261214-101-AUDIT-R2` **`RATIFICADO`** (`0` P0/P1/P2). Recarga `nssm restart MinerAlerts` (`RC=0`, `22:32:45`, nuevo **PID `3248`**, `SERVICE_RUNNING`, watchdog `RC=0`, flota `4/4` en `367,81 TH/s`, `S19JPRO-24` en `83,93 TH/s` con `/api/v1/settings` `HTTP 200`). Git manual pendiente.
+
 ## [2026-12-14] Spec 100 (`DATA-01`), cierre observacional `OP-02`/098 y auditoría `INFRA-01`
 
 Avance secuencial por specs sin tocar ASICs, perfiles VNish ni `app/config.json`:

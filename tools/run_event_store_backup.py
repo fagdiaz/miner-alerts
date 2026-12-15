@@ -13,8 +13,9 @@ from typing import Any
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.backup.capacity import inspect_backup_capacity, summarize_capacity_for_status
 from app.backup.health import BackupSettings, absolute_path
-from tools.event_store_backup import EventStoreBackup
+from tools.event_store_backup import EventStoreBackup, RetentionPolicy
 
 
 def publish_result(root: Path, result: dict[str, Any]) -> None:
@@ -38,9 +39,19 @@ def run_job(config_path: Path) -> tuple[int, dict[str, Any]]:
     if not settings.enabled:
         return 0, {"result": "disabled"}
     source = absolute_path(config.get("event_store_path") or config.get("db_path") or "data/miner_alerts.db")
-    tool = EventStoreBackup(str(source), str(settings.root), str(settings.staging_root),
-                            minimum_free_bytes=settings.minimum_free_bytes,
-                            max_run_seconds=min(settings.max_run_seconds, 240))
+    policy = RetentionPolicy(
+        daily=settings.daily_generations,
+        weekly=settings.weekly_generations,
+        monthly=settings.monthly_generations,
+    )
+    tool = EventStoreBackup(
+        str(source),
+        str(settings.root),
+        str(settings.staging_root),
+        minimum_free_bytes=settings.minimum_free_bytes,
+        retention_policy=policy,
+        max_run_seconds=min(settings.max_run_seconds, 240),
+    )
     valid, reason = tool._validate_paths()
     if not valid:
         return 1, {"result": "blocked_path", "reason_code": reason}
@@ -50,6 +61,12 @@ def run_job(config_path: Path) -> tuple[int, dict[str, Any]]:
         result = tool.run_backup()
     except Exception as exc:
         result = {"result": "failed", "reason_code": type(exc).__name__}
+    # Evalúa capacidad y retención en dry-run sin habilitar borrado destructivo automático
+    try:
+        cap_report = inspect_backup_capacity(settings.root, settings=settings)
+        result["capacity"] = summarize_capacity_for_status(cap_report)
+    except Exception:
+        pass
     result.update(started_ts=started, finished_ts=time.time())
     try:
         publish_result(settings.root, result)
@@ -62,7 +79,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--capacity-report", action="store_true")
     args = parser.parse_args()
+    if args.capacity_report:
+        try:
+            config = json.loads(Path(args.config).read_text(encoding="utf-8-sig"))
+            settings = BackupSettings.from_config(config)
+            report = inspect_backup_capacity(settings.root, settings=settings)
+            print(json.dumps(report, indent=2))
+            return 0 if report.get("capacity_state") not in ("missing_root", "invalid_root", "blocked_space") else 1
+        except (OSError, ValueError, TypeError, AttributeError):
+            print(json.dumps({"capacity_state": "invalid_config", "reason_code": "invalid_config"}))
+            return 1
     if args.check:
         try:
             config = json.loads(Path(args.config).read_text(encoding="utf-8-sig"))

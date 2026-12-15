@@ -20,6 +20,23 @@ def absolute_path(value: str | Path) -> Path:
     return (path if path.is_absolute() else REPO_ROOT / path).resolve()
 
 
+def _strict_int(value: Any, err: str) -> int:
+    # Valor de config -> rechaza bool/float y exige entero estricto -> int validado
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(err)
+    return value
+
+
+def _strict_number(value: Any, err: str) -> float:
+    # Valor numérico de config -> rechaza bool y valores no finitos -> float validado
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(err)
+    num = float(value)
+    if not math.isfinite(num):
+        raise ValueError(err)
+    return num
+
+
 @dataclass(frozen=True)
 class BackupSettings:
     enabled: bool
@@ -28,22 +45,50 @@ class BackupSettings:
     max_age_hours: float = 30
     max_run_seconds: float = 300
     minimum_free_bytes: int = 1073741824
+    daily_generations: int = 14
+    weekly_generations: int = 8
+    monthly_generations: int = 12
+    warn_free_bytes: int = 5368709120
+    max_total_bytes: int = 0
+    retention_auto_apply: bool = False
 
     @classmethod
     def from_config(cls, config: Mapping[str, Any]) -> BackupSettings:
+        # Config JSON de backup -> valida umbrales, generaciones y guardas fail-closed -> BackupSettings
         raw = config.get("backup", {})
         if not isinstance(raw, dict):
             raise ValueError("backup_not_object")
         root = absolute_path(raw.get("root") or config.get("backup_root") or "backups")
-        age = float(raw.get("max_age_hours", 30))
-        duration = float(raw.get("max_run_seconds", 300))
-        free = int(raw.get("minimum_free_bytes", 1073741824))
+        age = _strict_number(raw.get("max_age_hours", 30), "invalid_backup_settings")
+        duration = _strict_number(raw.get("max_run_seconds", 300), "invalid_backup_limits")
+        free = _strict_int(raw.get("minimum_free_bytes", 1073741824), "invalid_backup_limits")
+        daily = _strict_int(raw.get("daily_generations", 14), "invalid_backup_retention")
+        weekly = _strict_int(raw.get("weekly_generations", 8), "invalid_backup_retention")
+        monthly = _strict_int(raw.get("monthly_generations", 12), "invalid_backup_retention")
+        warn_free = _strict_int(raw.get("warn_free_bytes", 5368709120), "invalid_backup_limits")
+        max_total = _strict_int(raw.get("max_total_bytes", 0), "invalid_backup_limits")
+        auto_apply = raw.get("retention_auto_apply", False)
         enabled = raw.get("enabled", bool(config.get("backup_root")))
-        if not isinstance(enabled, bool) or not math.isfinite(age) or not 1 <= age <= 168:
+        if not isinstance(enabled, bool) or not isinstance(auto_apply, bool) or not 1 <= age <= 168:
             raise ValueError("invalid_backup_settings")
-        if not math.isfinite(duration) or not 1 <= duration <= 300 or free < 0:
+        if not 1 <= duration <= 300 or free < 0 or warn_free < 0 or max_total < 0:
             raise ValueError("invalid_backup_limits")
-        return cls(enabled, root, absolute_path(raw.get("staging_root") or root.with_name(root.name + "-staging")), age, duration, free)
+        if not (1 <= daily <= 365) or not (0 <= weekly <= 104) or not (0 <= monthly <= 60):
+            raise ValueError("invalid_backup_retention")
+        return cls(
+            enabled,
+            root,
+            absolute_path(raw.get("staging_root") or root.with_name(root.name + "-staging")),
+            age,
+            duration,
+            free,
+            daily,
+            weekly,
+            monthly,
+            warn_free,
+            max_total,
+            auto_apply,
+        )
 
 
 def read_small_json(path: Path) -> dict[str, Any]:
@@ -108,6 +153,8 @@ def inspect_backup(
         finished = float(job["finished_ts"])
         if not math.isfinite(finished) or finished > current + 300:
             raise ValueError("invalid_job_timestamp")
+        if isinstance(job.get("capacity"), dict):
+            result = dict(result, capacity=job["capacity"])
         if finished >= result.get("completed_ts", 0) and job.get("result") != "verified":
             if job.get("result") == "running" and current - finished <= 330:
                 result = dict(result, verified=False, state="running", reason="backup_in_progress")

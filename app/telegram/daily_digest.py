@@ -388,6 +388,8 @@ def format_daily_digest(metrics: Dict[str, Any], date_str: Optional[str] = None)
     restarts = metrics.get("restarts_detected_24h", 0)
 
     backup = metrics.get("backup_status", {})
+    backup_cap = backup.get("capacity") if isinstance(backup.get("capacity"), dict) else None
+    cap_state = str(backup_cap.get("capacity_state", "ok")) if backup_cap else "ok"
     if backup.get("verified"):
         b_time = backup.get("time_str", "03:00")
         b_size = backup.get("size_mb", 0.0)
@@ -403,6 +405,17 @@ def format_daily_digest(metrics: Dict[str, Any], date_str: Optional[str] = None)
         }
         label = labels.get(backup.get("state"), "Sin backups recientes")
         backup_lines = ["• Backup SQLite:", f"  ⚠️ {label}"]
+    if backup_cap and cap_state in {"blocked_space", "warn_free_space", "warn_budget", "warn_unclassified"}:
+        try:
+            free_gb = float(backup_cap.get("disk_free_gb") or 0.0)
+            used_gb = float(backup_cap.get("verified_gb") or 0.0)
+            recl_cnt = int(backup_cap.get("reclaimable_count") or 0)
+            recl_gb = float(backup_cap.get("reclaimable_gb") or 0.0)
+        except (TypeError, ValueError):
+            free_gb, used_gb, recl_cnt, recl_gb = 0.0, 0.0, 0, 0.0
+        backup_lines.extend(wrap_mobile_lines(f"⚠️ Capacidad: {used_gb:.1f} GB ({free_gb:.1f} GB libres)", width=28, indent="  "))
+        if recl_cnt > 0:
+            backup_lines.extend(wrap_mobile_lines(f"{recl_cnt} liberables ({recl_gb:.1f} GB, dry-run)", width=28, indent="  "))
 
     snoozed = metrics.get("snoozed_miners", [])
     degraded = metrics.get("degraded_sensors", [])

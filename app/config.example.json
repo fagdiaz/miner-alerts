@@ -203,9 +203,12 @@
     "root": "",
     "staging_root": "",
     "minimum_free_bytes": 1073741824,
+    "warn_free_bytes": 5368709120,
+    "max_total_bytes": 0,
     "daily_generations": 14,
     "weekly_generations": 8,
     "monthly_generations": 12,
+    "retention_auto_apply": false,
     "max_run_seconds": 300,
     "max_age_hours": 30
   },

@@ -1,6 +1,6 @@
 # Programa de especificaciones
 
-> Tipo: secuencia y gates · Revisión: 2026-12-10.
+> Tipo: secuencia y gates · Revisión: 2026-12-14.
 
 ## Secuencia vigente
 
@@ -8,11 +8,12 @@
 |---|---|---|---|---|
 | Publicada | 093: estabilidad, watchdog y mensajería | HIGH | Línea previa | `0695385`; conserva causas físicas abiertas cuando falta evidencia |
 | Publicada | 094: respaldo verificable de EventStore | HIGH | 093 | `a8ce841`; copia, restore en staging y ejecución programada verificados |
-| Publicada | 096: seguridad de reinicios y cambios nativos | HIGH | 094 | Publicada como `3028a18`, desplegada y observada 660.1 s; D+1 pendiente |
+| Publicada y observada | 096: seguridad de reinicios y cambios nativos | HIGH | 094 | Publicada como `3028a18`; [observación D+1 de 28,4 d cumplida](../audit/SPEC096_D1_OBSERVATION_20261214.md) |
 | Publicada | 097: Telegram orientado a intervención | HIGH | 096 publicada | `f9e907b`; [gate técnico y entrega observada](../audit/STABILIZATION_REPORT_20261210_097.md); sin nueva recarga |
 | Analizada, no activa | 095: rendimiento sostenible | MEDIUM en fase analítica | Gate técnico 097 y evidencia 093/094/096 | [Análisis local](../audit/HASHRATE_HISTORY_20261210_095.md); sin implementación. Medición física y producción de pool pendientes |
-| Evidencia VNish en producción | [098: diagnóstico VNish y margen](../../specs/098-vnish-headroom-evidence/spec.md) | MEDIUM | 097 publicada y 095 analizada; no requiere captura física para observación | [Evidencia](../../specs/098-vnish-headroom-evidence/evidence.md) y [cruce histórico E2](../audit/E2_HISTORY_20261210_098.md); causa física no verificable |
-| Después de 098, condicional | [099: piloto de hashrate sostenible](../../specs/099-guarded-hashrate-pilot/spec.md) | HIGH | 095/098, margen físico verificado, autorización | Un equipo, una variable, dentro de techos vigentes; aceptación o rollback |
+| Publicada y cerrada (observacional) | [098: diagnóstico VNish y margen](../../specs/098-vnish-headroom-evidence/spec.md) | MEDIUM | 097 publicada y 095 analizada | `115f461` + `4dd41d4`; [evidencia 3,8 d `tuning`/4028](../audit/VNISH_HEADROOM_EVIDENCE_20261214_098.md); causa física E2 indeterminada (`[B]`) |
+| Validada + dry-run `[V]`, Git pendiente | [100: capacidad y retención dry-run de backups](../../specs/100-backup-retention-governance/spec.md) | MEDIUM (solo lectura / dry-run por defecto) | 094 y 098 publicadas | `1746 + 75` PASS, `MA-20261214-100-AUDIT-R2` `RATIFICADO`, dry-run real `31` copias (`5,28 GiB` liberables, `0` borrados); publicación manual pendiente |
+| Bloqueada (externo) | [099: piloto de hashrate sostenible](../../specs/099-guarded-hashrate-pilot/spec.md) | HIGH | 095/098, margen físico verificado, autorización | Un equipo, una variable, dentro de techos vigentes; aceptación o rollback |
 
 [feature.json](../../.specify/feature.json) selecciona la feature activa. Sus spec,
 plan, tareas y evidencia se consultan en [specs/](../../specs). Un número mayor no

@@ -30,6 +30,12 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Generator, List, Optional, Set, Tuple
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.backup.capacity import inspect_backup_capacity, scan_verified_backups, select_retention_generations
+from app.backup.health import BackupSettings, absolute_path
+
 ROOT_MARKER_FILENAME = ".miner-alerts-backup-root-v1"
 LOCK_FILENAME = ".backup.lock"
 TOOL_VERSION = "1.0.0"
@@ -382,39 +388,114 @@ class EventStoreBackup:
         }
 
     def apply_retention(self, dry_run: bool = True) -> Dict[str, Any]:
-        """Applies union retention policy to verified backup directories."""
+        # Política de retención -> valida marcador, contención, pin de copia más reciente y lock en apply -> resumen
+        result_key = "to_delete" if dry_run else "deleted"
+        if not self.backup_root.exists():
+            return {"status": "blocked_path", "reason_code": "backup_root_does_not_exist", "kept": [], result_key: []}
+        if not (self.backup_root / ROOT_MARKER_FILENAME).is_file():
+            return {"status": "blocked_path", "reason_code": "missing_root_marker", "kept": [], result_key: []}
+
         verified_root = self.backup_root / "verified"
+        if verified_root.is_symlink():
+            return {"status": "blocked_path", "reason_code": "verified_symlink_rejected", "kept": [], result_key: []}
         if not verified_root.exists():
-            return {"status": "no_backups", "kept": [], "deleted": []}
+            return {
+                "status": "no_backups",
+                "kept": [],
+                result_key: [],
+                "kept_bytes": 0,
+                "reclaimable_bytes": 0,
+                "skipped_invalid": [],
+            }
 
-        # Inspect manifests in verified/
-        records: List[Dict[str, Any]] = []
-        for bdir in verified_root.iterdir():
-            if bdir.is_dir():
-                manifest_file = bdir / "manifest.json"
-                if manifest_file.exists():
+        def _execute_retention() -> Dict[str, Any]:
+            records, invalid_entries, truncated = scan_verified_backups(self.backup_root)
+            if truncated and not dry_run:
+                return {
+                    "status": "blocked_truncated_scan",
+                    "reason_code": "scan_entry_limit_exceeded",
+                    "kept": [],
+                    "deleted": [],
+                    "skipped_invalid": invalid_entries,
+                }
+            if not records:
+                return {
+                    "status": "no_backups",
+                    "kept": [],
+                    result_key: [],
+                    "kept_bytes": 0,
+                    "reclaimable_bytes": 0,
+                    "skipped_invalid": invalid_entries,
+                }
+
+            kept_ids, to_delete_ids = select_retention_generations(
+                records,
+                daily=self.retention_policy.daily,
+                weekly=self.retention_policy.weekly,
+                monthly=self.retention_policy.monthly,
+                pin_newest=True,
+            )
+
+            if not kept_ids:
+                return {
+                    "status": "blocked_empty_keep",
+                    "reason_code": "refuse_delete_all_verified",
+                    "kept": [],
+                    result_key: [],
+                    "skipped_invalid": invalid_entries,
+                }
+
+            by_id = {r["backup_id"]: r for r in records}
+            kept_bytes = sum(int(by_id[bid]["total_dir_bytes"]) for bid in kept_ids if bid in by_id)
+            reclaimable_bytes = sum(int(by_id[bid]["total_dir_bytes"]) for bid in to_delete_ids if bid in by_id)
+
+            deleted: List[str] = []
+            delete_failures: List[str] = []
+            reclaimed_bytes = 0
+            if not dry_run:
+                resolved_verified = verified_root.resolve()
+                for bid in sorted(to_delete_ids):
+                    target_bdir = verified_root / bid
+                    if target_bdir.is_symlink() or target_bdir.resolve().parent != resolved_verified:
+                        delete_failures.append(bid)
+                        continue
                     try:
-                        m = json.loads(manifest_file.read_text(encoding="utf-8"))
-                        records.append(m)
-                    except Exception:
-                        pass
+                        shutil.rmtree(target_bdir)
+                        deleted.append(bid)
+                        reclaimed_bytes += int(by_id[bid]["total_dir_bytes"])
+                    except OSError:
+                        delete_failures.append(bid)
 
-        kept_ids, to_delete_ids = self.retention_policy.select_generations(records)
+            policy_dict = {
+                "daily": self.retention_policy.daily,
+                "weekly": self.retention_policy.weekly,
+                "monthly": self.retention_policy.monthly,
+            }
+            payload: Dict[str, Any] = {
+                "status": "dry_run" if dry_run else "applied",
+                "kept": sorted(kept_ids),
+                result_key: sorted(to_delete_ids if dry_run else deleted),
+                "kept_bytes": kept_bytes,
+                "reclaimable_bytes" if dry_run else "reclaimed_bytes": reclaimable_bytes if dry_run else reclaimed_bytes,
+                "skipped_invalid": invalid_entries,
+                "scan_truncated": truncated,
+                "policy": policy_dict,
+            }
+            if delete_failures:
+                payload["delete_failures"] = delete_failures
+            return payload
 
-        deleted = []
-        if not dry_run:
-            for bid in to_delete_ids:
-                target_bdir = verified_root / bid
-                # Containment check: target must be directly under verified_root
-                if target_bdir.parent.resolve() == verified_root.resolve():
-                    shutil.rmtree(target_bdir, ignore_errors=True)
-                    deleted.append(bid)
+        if dry_run:
+            return _execute_retention()
 
-        return {
-            "status": "dry_run" if dry_run else "applied",
-            "kept": sorted(list(kept_ids)),
-            "to_delete" if dry_run else "deleted": sorted(list(to_delete_ids if dry_run else deleted)),
-        }
+        lock_file = self.backup_root / LOCK_FILENAME
+        if lock_file.exists():
+            return {"status": "skipped_locked", "reason_code": "lock_active", "kept": [], "deleted": []}
+        try:
+            with self._acquire_lock():
+                return _execute_retention()
+        except FileExistsError:
+            return {"status": "skipped_locked", "reason_code": "lock_active", "kept": [], "deleted": []}
 
     def restore_staging(self, backup_id: str, target_dir: str) -> Dict[str, Any]:
         """Performs a staging-only restore drill, validating checksum, integrity, and schema."""
@@ -509,21 +590,67 @@ class EventStoreBackup:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="EventStore SQLite Backup and Restore Tool (Spec 028)")
+    parser = argparse.ArgumentParser(description="EventStore SQLite Backup, Capacity and Restore Tool (Spec 028 / 100)")
+    parser.add_argument("--config", help="Optional path to Miner Alerts config.json to load backup settings")
     parser.add_argument("--source-db", default="data/miner_alerts.db", help="Path to live SQLite database")
-    parser.add_argument("--backup-root", required=True, help="Path to marked backup root directory")
+    parser.add_argument("--backup-root", help="Path to marked backup root directory (required unless --config is set)")
     parser.add_argument("--staging-root", help="Path to staging restore directory")
-    parser.add_argument("--action", choices=["backup", "retention-dry-run", "retention-apply", "restore-staging"], default="backup")
+    parser.add_argument(
+        "--action",
+        choices=["backup", "retention-dry-run", "retention-apply", "restore-staging", "capacity-report"],
+        default="backup",
+    )
     parser.add_argument("--backup-id", help="Backup ID to restore in restore-staging action")
     parser.add_argument("--restore-target", help="Destination path for restore-staging action")
-    parser.add_argument("--min-free-bytes", type=int, default=DEFAULT_MIN_FREE_BYTES)
+    parser.add_argument("--min-free-bytes", type=int, default=None)
+    parser.add_argument("--warn-free-bytes", type=int, default=None)
+    parser.add_argument("--max-total-bytes", type=int, default=None)
+    parser.add_argument("--daily", type=int, default=None)
+    parser.add_argument("--weekly", type=int, default=None)
+    parser.add_argument("--monthly", type=int, default=None)
     args = parser.parse_args()
 
+    settings: Optional[BackupSettings] = None
+    source_db = args.source_db
+    if args.config:
+        cfg = json.loads(Path(args.config).read_text(encoding="utf-8-sig"))
+        settings = BackupSettings.from_config(cfg)
+        if args.source_db == "data/miner_alerts.db":
+            source_db = str(absolute_path(cfg.get("event_store_path") or cfg.get("db_path") or "data/miner_alerts.db"))
+
+    backup_root = args.backup_root or (str(settings.root) if settings else None)
+    if not backup_root:
+        print("Error: --backup-root or --config is required", file=sys.stderr)
+        return 2
+
+    staging_root = args.staging_root or (str(settings.staging_root) if settings else None)
+    min_free = args.min_free_bytes if args.min_free_bytes is not None else (settings.minimum_free_bytes if settings else DEFAULT_MIN_FREE_BYTES)
+    policy = RetentionPolicy(
+        daily=args.daily if args.daily is not None else (settings.daily_generations if settings else 14),
+        weekly=args.weekly if args.weekly is not None else (settings.weekly_generations if settings else 8),
+        monthly=args.monthly if args.monthly is not None else (settings.monthly_generations if settings else 12),
+    )
+
+    if args.action == "capacity-report":
+        report = inspect_backup_capacity(
+            backup_root,
+            settings=settings,
+            daily=policy.daily,
+            weekly=policy.weekly,
+            monthly=policy.monthly,
+            minimum_free_bytes=min_free,
+            warn_free_bytes=args.warn_free_bytes,
+            max_total_bytes=args.max_total_bytes,
+        )
+        print(json.dumps(report, indent=2))
+        return 0 if report.get("capacity_state") not in ("missing_root", "invalid_root", "blocked_space") else 1
+
     tool = EventStoreBackup(
-        source_db_path=args.source_db,
-        backup_root=args.backup_root,
-        staging_root=args.staging_root,
-        minimum_free_bytes=args.min_free_bytes,
+        source_db_path=source_db,
+        backup_root=backup_root,
+        staging_root=staging_root,
+        minimum_free_bytes=min_free,
+        retention_policy=policy,
     )
 
     if args.action == "backup":
@@ -534,12 +661,12 @@ def main() -> int:
     elif args.action == "retention-dry-run":
         result = tool.apply_retention(dry_run=True)
         print(json.dumps(result, indent=2))
-        return 0
+        return 0 if result.get("status") in ("dry_run", "no_backups") else 1
 
     elif args.action == "retention-apply":
         result = tool.apply_retention(dry_run=False)
         print(json.dumps(result, indent=2))
-        return 0
+        return 0 if result.get("status") in ("applied", "no_backups") else 1
 
     elif args.action == "restore-staging":
         if not args.backup_id or not args.restore_target:

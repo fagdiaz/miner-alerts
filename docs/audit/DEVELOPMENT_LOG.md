@@ -1,3 +1,33 @@
+## [2026-12-14] Spec 100 (`DATA-01`), cierre observacional `OP-02`/098 y auditoría `INFRA-01`
+
+Avance secuencial por specs sin tocar ASICs, perfiles VNish ni `app/config.json`:
+
+- **Cierre observacional `OP-02` (Spec 096 D+1, 28,4 días):** [SPEC096_D1_OBSERVATION_20261214.md](SPEC096_D1_OBSERVATION_20261214.md)
+  confirma `0` reboots L2 sobre `312.652` evaluaciones, `343,72 TH/s` efectivos promedio y E1
+  estable bajo calor diurno (`11:00–18:00`); E2 mantiene cascadas (`27`) y `chain_break` (`53`/`55`),
+  preservando `OP-01` como bloqueo físico (`[B]`).
+- **Cierre observacional `PERF-02` (Spec 098, 3,8 días):** [VNISH_HEADROOM_EVIDENCE_20261214_098.md](VNISH_HEADROOM_EVIDENCE_20261214_098.md)
+  cruza `243` eventos `tuning` (`78` en ventana) con permanencia por tier DC (`336,70 TH/s`
+  efectivos). **Hallazgo vivo `OP-03` en `S19JPRO-24`:** `7` eventos consecutivos
+  `firmware_settings_corrupted` (`/config/cgminer.conf` línea 71 col 2) desde las `18:31:22`
+  tras el downstep de emergencia; reportado al operador sin intervenir hardware. Spec 099 sigue
+  bloqueada.
+- **Auditoría estática `INFRA-01` (`[I]`):** [OBSERVABILITY_STACK_AUDIT_20261214.md](OBSERVABILITY_STACK_AUDIT_20261214.md)
+  documenta 5 hallazgos P1 (rutas rotas post-091 en `Dockerfile.metrics`/`dashboard`/`diagnostics`,
+  Grafana expuesto en `0.0.0.0:3000` y credenciales `admin/admin`) y 4 P2 sin certificar Docker.
+- **Spec 100 (`DATA-01`: capacidad y retención dry-run de backups):** implementada en
+  `app/backup/capacity.py`, `app/backup/health.py`, `tools/event_store_backup.py`,
+  `tools/run_event_store_backup.py`, `app/telegram/daily_digest.py`, `app/config.example.json`,
+  `docs/operations/BACKUP_AND_RESTORE.md` y `tests/test_backup_capacity_retention.py`.
+  Mantiene `retention_mode="dry_run_only"` (cero borrado automático), lectura O(1) bajo
+  `state_lock` desde `last_run.json`, validación estricta de enteros (`_strict_int`), guard
+  anti-symlink/escape y `.backup.lock` en `apply_retention`.
+- **Validación Spec 100:** `py_compile` PASS (`7` archivos), `pytest` completo **1746 passed,
+  75 subtests passed** (`111,98 s`), `git diff --check` limpio, `0` secretos, auditoría
+  independiente `MA-20261214-100-AUDIT-R2` **`RATIFICADO`** (`0` P0/P1/P2) y dry-run en vivo
+  sobre `backups/` real: `31` copias (`14,29 GiB`), `95,46 GiB` libres (`164` copias restantes),
+  `18` retenidas (`9,01 GiB`), `13` liberables (`5,28 GiB`), `0` borrados. Git manual pendiente.
+
 ## [2026-12-14] Gobernanza — Constitución v2.0.0, modo Gemini-Only por CLI y nuevas skills
 
 Actualización exclusivamente documental y de gobernanza (sin cambios en código Python,

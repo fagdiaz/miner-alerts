@@ -16,7 +16,9 @@ La secuencia y los gates están en [SPEC_PROGRAM](SPEC_PROGRAM.md); las ventanas
 | 097 | Publicada como `f9e907b`; gate técnico y entrega observada |
 | 095 | Análisis local de 24 h/7/30 d; faltan series físicas y de pool |
 | 098 | Publicada (`115f461` + `4dd41d4`) y cerrada en alcance observacional: [evidencia 3,8 d `tuning`/4028](../audit/VNISH_HEADROOM_EVIDENCE_20261214_098.md); causa física E2 sigue indeterminada (`[B]`) |
-| 100 | Implementada, validada (`1746 + 75` PASS), auditada (`MA-20261214-100-AUDIT-R2` `RATIFICADO`) y dry-run en vivo verificado (`31` copias / `14,29 GiB` / `13` liberables = `5,28 GiB`, `0` borrados); publicación Git manual pendiente |
+| 100 | Publicada como `3841f7a` (`1746 + 75` PASS, `MA-20261214-100-AUDIT-R2` `RATIFICADO`, dry-run real `31` copias / `14,29 GiB` / `5,28 GiB` liberables, `0` borrados) |
+| 101 | Publicada como `134f933` y desplegada en `MinerAlerts` (`PID 3248`): prevención single-POST + lock por host, anti-spam y auto-reparación con gates (`MA-20261214-101-AUDIT-R2` `RATIFICADO`) |
+| 102 | Publicada (`INFRA-01`, `1771 + 75` PASS, `MA-20261214-102-AUDIT` `RATIFICADO`): Dockerfiles post-091 y compose loopback/credenciales endurecidos (`[I]`) |
 | Gobernanza | Constitución `v2.0.0`, marco CLI `Gemini-Only` y 6 skills publicadas como `6834fb3` |
 
 El [corte de producción](../operations/PRODUCTION_BASELINE.md) centraliza números,
@@ -29,12 +31,12 @@ no altera la numeración histórica de las specs.
 |---|---|---|---|
 | OP-01 | P0 | Diagnosticar los chain breaks físicos de M26 / E2 y validar su contención a 2300 W (`[B]` físico; 28,4 d confirman persistencia en E2) | Registro de fuente AC / PSU / conexiones y ventana sostenida; sin inferir AC desde DC |
 | OP-02 | P0 | ~~Completar observación D+1 del arreglo 096 bajo calor diurno~~ **CERRADO (`[V]`)** | [Observación continua 28,4 d](../audit/SPEC096_D1_OBSERVATION_20261214.md): `0` reboots L2, `343,72 TH/s` efectivos, E1 estable |
-| OP-03 | P1 | ~~Revisar corrupción `/config/cgminer.conf` en `S19JPRO-24`~~ **RESUELTO y DESPLEGADO (`[V]`):** M24 reparado (`HTTP 200`, ViaBTC activo) + Spec 101 cargada en `MinerAlerts` (`PID 3248`) | [Evidencia 101](../../specs/101-vnish-settings-corruption-self-heal/evidence.md); pendiente solo Git manual |
-| DATA-01 | P1 | **Spec 100 implementada y validada (`[I]` + dry-run `[V]`):** capacidad y retención dry-run de backups (`14,29 GiB` / `13` liberables = `5,28 GiB`, sin borrado automático) | [Evidencia 100](../../specs/100-backup-retention-governance/evidence.md); pendiente publicación Git manual y decisión de operador si aplica limpieza manual |
+| OP-03 | P1 | ~~Revisar corrupción `/config/cgminer.conf` en `S19JPRO-24`~~ **CERRADO y PUBLICADO (`134f933`, `[V]`)** | M24 reparado (`HTTP 200`, ViaBTC activo) + Spec 101 cargada en `MinerAlerts` (`PID 3248`) |
+| DATA-01 | P1 | ~~Spec 100 capacidad y retención dry-run de backups~~ **CERRADO y PUBLICADO (`3841f7a`, `[I]` + dry-run `[V]`)** | [Evidencia 100](../../specs/100-backup-retention-governance/evidence.md); borrado físico permanece deshabilitado hasta decisión del operador |
 | PERF-01 | P1 | 095: análisis local ejecutado; falta instrumentación y evidencia de pool (`[B]` externo) | [Informe 24 h / 7 / 30 días](../audit/HASHRATE_HISTORY_20261210_095.md); AC/ambiente sincronizados y dificultad por worker pendientes |
-| PERF-02 | P1 | ~~098: avanzar con 4028, uptime, eventos y transiciones nativas~~ **CERRADO en alcance observacional (`[V]`)** | `4dd41d4` + [evidencia 3,8 d `tuning`/4028](../audit/VNISH_HEADROOM_EVIDENCE_20261214_098.md); captura física opcional `[B]` |
+| PERF-02 | P1 | ~~098: avanzar con 4028, uptime, eventos y transiciones nativas~~ **CERRADO y PUBLICADO (`4dd41d4` + `6e12786`, `[V]`)** | [Evidencia 3,8 d `tuning`/4028](../audit/VNISH_HEADROOM_EVIDENCE_20261214_098.md); captura física opcional `[B]` |
 | PERF-03 | P2 | 099: piloto individual dentro de los techos vigentes, **bloqueado** hasta validación física y aprobación manual | Mejora de TH efectivos sin degradación eléctrica/térmica, de estabilidad ni del equipo vecino |
-| INFRA-01 | P2 | Revalidar el stack opcional de observabilidad (**auditado estáticamente `[I]`**; 5 P1 abiertos en Dockerfiles/compose) | [Auditoría estática 14/12](../audit/OBSERVABILITY_STACK_AUDIT_20261214.md); corregir rutas post-091 y exposición Grafana antes de usar |
+| INFRA-01 | P2 | ~~Revalidar el stack opcional de observabilidad~~ **CERRADO en alcance contractual (`[I]`, Spec 102)** | [Evidencia 102](../../specs/102-observability-stack-hardening/evidence.md): 5 P1 + 4 P2 remediados, layout aislado verificado; despliegue Docker sigue opcional |
 
 Los incidentes P0/P1 interrumpen la expansión de funcionalidades. Mantener las
 protecciones, la regulación nativa y la separación de diagnósticos y actuaciones.

@@ -1,6 +1,6 @@
 # Observabilidad y liveness
 
-> Tipo: referencia operativa · Revisión: 2026-11-16.
+> Tipo: referencia operativa · Revisión: 2026-12-14.
 
 ## Monitor y watchdog
 
@@ -48,19 +48,23 @@ Lectura de SQLite y escritura de HTML local, sin controles de hardware:
 Regenerar la vista para actualizarla y revisar antigüedad de datos. No exponer archivos
 privados ni montar configuración/credenciales en un contenedor de reportes.
 
-## Stack Docker opcional: estado no certificado por esta revisión
+## Stack Docker opcional: endurecido estáticamente (`[I]`, despliegue en vivo opcional)
 
 El manifiesto real es [docker-compose.observability.yml](../../docker-compose.observability.yml).
-No existe la antigua ruta observability/docker-compose.metrics.yml usada por manuales previos.
+No existe la antigua ruta `observability/docker-compose.metrics.yml` usada por manuales previos.
 
-La inspección estática encuentra dos límites concretos que requieren una tarea de
-infraestructura antes de promoverlo como una instalación operativa:
+Con Spec 102 (`INFRA-01`), se corrigieron y cubrieron por pruebas contractuales (`[I]`) las
+brechas de la [auditoría del 14/12](../audit/OBSERVABILITY_STACK_AUDIT_20261214.md):
 
-- [Dockerfile.metrics](../../Dockerfile.metrics) todavía intenta copiar app/metrics_snapshot.py,
-  mientras el módulo actual es app/core/metrics_snapshot.py. El build no se ejecutó aquí.
-- El manifiesto publica Prometheus en 127.0.0.1:9090, pero Grafana usa 3000:3000 y
-  credenciales iniciales admin/admin. No afirmar que todo el stack está ligado a loopback.
+- [Dockerfile.metrics](../../Dockerfile.metrics), [Dockerfile.dashboard](../../Dockerfile.dashboard)
+  y [Dockerfile.diagnostics](../../Dockerfile.diagnostics) copian las rutas actuales post-091
+  (`app/core/*`, `app/network/cgminer_client.py`), fijan `python:3.12-slim-bookworm` y ejecutan
+  como usuario no-root (`USER`). `tools/metrics_exporter.py` usa solo stdlib de Python.
+- [docker-compose.observability.yml](../../docker-compose.observability.yml) liga tanto
+  Prometheus (`127.0.0.1:9090:9090`) como Grafana (`127.0.0.1:3000:3000`) estrictamente a
+  loopback, exige variables explícitas (`GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`) sin
+  credenciales hardcodeadas, y aísla `exporter` en `internal_observability` (`internal: true`)
+  sin puertos al host ni egreso externo.
 
-Esta normalización no cambió Dockerfile, manifiestos, puertos o servicios. La corrección
-y activación de infraestructura requieren su propia validación. No se presenta un comando
-up como prueba de que ese despliegue funciona actualmente.
+Esta verificación es estática y de contratos (`[I]`); no se ejecutó `docker compose up` en el
+host de producción ni se certifica un despliegue activo (`[V]`).

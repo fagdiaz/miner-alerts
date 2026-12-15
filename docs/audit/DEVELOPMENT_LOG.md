@@ -1,3 +1,11 @@
+## [2026-12-14] Spec 102 (`INFRA-01`) — Endurecimiento del stack opcional de observabilidad Docker
+
+- Remediados los 5 hallazgos P1 y 4 P2 de [OBSERVABILITY_STACK_AUDIT_20261214.md](OBSERVABILITY_STACK_AUDIT_20261214.md):
+  - `Dockerfile.metrics`, `Dockerfile.dashboard` y `Dockerfile.diagnostics` actualizados a las rutas post-Spec 091 (`app/core/*`, `app/network/cgminer_client.py`), base `python:3.12-slim-bookworm` y usuario no-root (`USER`, UID `10001`). Eliminado `pip install` innecesario de `prometheus-client`.
+  - `docker-compose.observability.yml` endurecido: Grafana ligado estrictamente a `127.0.0.1:3000:3000`, credenciales fail-closed (`GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`), `internal_observability` con `internal: true` (exporter aislado sin egreso ni puertos al host) y red `loopback_ui` para UI local.
+  - Sincronizados `docs/operations/OBSERVABILITY.md` y `docs/architecture/TECHNOLOGY_STRATEGY.md`.
+- Validación `[I]`: `tests/test_observability_stack_contracts.py` (incluyendo ejecución real `--help` de los 3 entrypoints en árboles de contenedor aislados), suite completa **1771 passed, 75 subtests passed** (`108,93 s`), `git diff --check` limpio y auditoría independiente `MA-20261214-102-AUDIT` **`RATIFICADO`** (`0` P0/P1/P2). Sin recarga de `MinerAlerts` ni ejecución de `docker compose up`.
+
 ## [2026-12-14] Spec 101 (`OP-03`) — Reparación en vivo M24, prevención single-POST y auto-reparación de `/config/cgminer.conf`
 
 - **Incidente en vivo (`S19JPRO-24`, `18:27–21:41 UTC-3`):** tras `EMERGENCY DOWNSTEP` (`18:27:50`), dos `POST /api/v1/settings` consecutivos sin lock por host (`set_preset` + `set_fan(100)`) corrompieron `/config/cgminer.conf` (`trailing characters at line 71 column 2`, `HTTP 500`), paralizando `UNCLAMP` y generando spam en Telegram cada 15–20 min (`is_command=True` en `chain_collector.py` saltando `AttentionJournal` + reintento sin backoff en `thermal_guard.py`).

@@ -1,8 +1,8 @@
-# Docker Compose stack for Miner Alerts Local Observability (Spec 025).
+# Docker Compose stack for Miner Alerts Local Observability (Spec 025 / 102).
 # Strictly isolated:
 # - No access to live database, state.json, config.json, secrets, or monitor process.
-# - Exporter runs on internal network without published host ports.
-# - Prometheus and Grafana bind strictly to 127.0.0.1 (loopback only).
+# - Exporter runs strictly on internal_observability (internal: true, zero host ports, zero egress).
+# - Prometheus and Grafana bind strictly to 127.0.0.1 (loopback only) and require explicit credentials.
 
 services:
   exporter:
@@ -38,6 +38,7 @@ services:
       - prometheus_data:/prometheus
     networks:
       - internal_observability
+      - loopback_ui
     depends_on:
       - exporter
 
@@ -46,24 +47,27 @@ services:
     container_name: miner-alerts-grafana
     restart: unless-stopped
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:?set GRAFANA_ADMIN_USER}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_AUTH_ANONYMOUS_ENABLED=false
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     networks:
       - internal_observability
+      - loopback_ui
     depends_on:
       - prometheus
 
 networks:
   internal_observability:
-    internal: false
+    internal: true
+  loopback_ui:
+    driver: bridge
 
 volumes:
   prometheus_data:

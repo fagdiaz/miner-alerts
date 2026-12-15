@@ -36,11 +36,11 @@ para duplicar datos que ya están disponibles localmente.
 
 ## Resultado de la revisión documental
 
-La arquitectura usa app/core/metrics_snapshot.py y el contrato de snapshot
-`diagnostics/metrics/current.json`. Los ejemplos anteriores que copiaban módulos de
-la raíz de app o usaban --config en metrics_exporter ya no describen laCLI actual.
-Ver [observabilidad](../operations/OBSERVABILITY.md) para los dos límites concretos
-hallados en el Dockerfile y la exposición de Grafana. No se cambiaron esos archivos.
+La arquitectura usa `app/core/metrics_snapshot.py` y el contrato de snapshot
+`diagnostics/metrics/current.json`. Los Dockerfiles auxiliares y
+`docker-compose.observability.yml` fueron alineados con las rutas post-091 y endurecidos a
+loopback-only y credenciales por entorno en Spec 102 (`INFRA-01`, validación contractual `[I]`);
+ver [observabilidad](../operations/OBSERVABILITY.md). No se certifica despliegue Docker activo.
 
 El [documento tecnológico anterior](../archive/documentation-20261116/docs/speckit/TECHNOLOGY_STRATEGY.md)
 conserva contexto y referencias primarias de las decisiones históricas. No presenta

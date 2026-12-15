@@ -1,10 +1,15 @@
-FROM python:3.12-slim
+# Pinned lightweight Python image for read-only operations dashboard (Spec 102)
+FROM python:3.12-slim-bookworm
 
 WORKDIR /app
 
-COPY app/stability_profile.py /app/app/stability_profile.py
-COPY app/mining_quality.py /app/app/mining_quality.py
+COPY app/core/stability_profile.py /app/app/core/stability_profile.py
+COPY app/core/mining_quality.py /app/app/core/mining_quality.py
 COPY tools/operations_dashboard.py /app/tools/operations_dashboard.py
+
+# Run non-root user for security
+RUN useradd -u 10001 -m dashboarduser && chown -R dashboarduser:dashboarduser /app
+USER dashboarduser
 
 ENTRYPOINT ["python", "/app/tools/operations_dashboard.py"]
 CMD ["--db", "/data/miner_alerts.db", "--out", "/out/index.html", "--hours", "24"]

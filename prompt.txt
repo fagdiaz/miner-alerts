@@ -1,19 +1,22 @@
-# Miner Alerts — Handoff 14/12/2026 (Specs 100 & 101 desplegadas en PID 3248)
+# Miner Alerts — Handoff 14/12/2026 (Todo el backlog de software cerrado y publicado)
 
-**Modo activo:** `Gemini-Only` (Pool B · Antigravity). Cuota (`agy usage --json`): `gemini-5h ~58%` (reset `2026-12-15T01:50:02Z`), `gemini-weekly ~69%`, `3p-weekly 0%`.
+**Modo activo:** `Gemini-Only` (Pool B · Antigravity).
 **Modelo recomendado:** `Gemini 4 Neon (High)` (`Local AGY`) + subagente `research` aislado para auditorías independientes read-only.
 
-## Estado Actual Verificado en Producción (14/12/2026 22:34 UTC-3)
+## Estado Final Verificado (14/12/2026 22:41 UTC-3)
 
-1. **`MinerAlerts` recargado y activo (`PID 3248`):**
-   - `nssm restart MinerAlerts` (`RC=0` a las `22:32:45`) con lease de watchdog (`--maintenance-seconds 180` -> `--clear-maintenance`), `SERVICE_RUNNING`, `EVENT_STORE schema=7`, `Startup safety guard` 600s, `monitor_watchdog.py --no-notify` `RC=0`.
-   - En memoria están activas **Spec 101** (`OP-03`: lock por host + single-POST `safe_set_preset_and_fan`, anti-spam `AttentionJournal`, backoff `UNCLAMP` y auto-reparación con gates) y **Spec 100** (`DATA-01`: capacidad y retención dry-run de backups).
-2. **Flota en vivo (4/4 `mining`, 12/12 placas, `367,81 TH/s`):**
-   - `S19JPRO-23`: `95,47 TH/s` · `2499 W` · `83 °C`
-   - `S19JPRO-24`: `83,93 TH/s` · `1998 W` · `83 °C` · `GET /api/v1/settings` `HTTP 200` · `restart_required=False` (reparado y estable)
-   - `S19JPRO-25`: `81,67 TH/s` · `1848 W` · `81 °C`
-   - `S19JPRO-26`: `106,74 TH/s` · `2149 W` · `80 °C`
-3. **Validación acumulada:** `pytest` **1764 passed, 75 subtests passed** (`0` fallos), `MA-20261214-100-AUDIT-R2` **`RATIFICADO`**, `MA-20261214-101-AUDIT-R2` **`RATIFICADO`**.
-4. **Pendiente manual del operador:**
-   - **Publicación Git manual** en 3 commits separados: (a) cierres observacionales `OP-02`/098 + auditoría `INFRA-01`, (b) Spec 100 (`DATA-01`), (c) Spec 101 (`OP-03`).
-   - Siguiente candidato de ingeniería tras publicar: corregir los 5 P1 de `INFRA-01` (Dockerfiles post-091 y Grafana) o esperar mediciones físicas de E2 (`OP-01`).
+1. **Producción en vivo (`MinerAlerts` `PID 3248`, `SERVICE_RUNNING`, watchdog `RC=0`):**
+   - Activas en memoria **Spec 101** (`OP-03`: lock por host + single-POST `safe_set_preset_and_fan`, anti-spam `AttentionJournal`, backoff `UNCLAMP` y auto-reparación con gates) y **Spec 100** (`DATA-01`: capacidad y retención dry-run de backups).
+   - `S19JPRO-24` reparado en vivo (`GET /api/v1/settings` `HTTP 200`, `restart_required=False`, ViaBTC activo); flota 4/4 minando (`12/12` placas, `~368 TH/s` al último corte).
+2. **Publicación Git al día (`codex/098-vnish-headroom-evidence`, árbol 100 % limpio):**
+   - `4dd41d4` — Spec 098 entrega 2 (evidencia `tuning` VNish).
+   - `6834fb3` — Constitución `v2.0.0`, marco CLI `Gemini-Only` y 6 skills.
+   - `6e12786` — Cierres observacionales `OP-02` (28,4 d), `PERF-02`/098 (3,8 d) y auditoría `INFRA-01`.
+   - `3841f7a` — Spec 100 (`DATA-01`, `MA-20261214-100-AUDIT-R2` `RATIFICADO`).
+   - `134f933` — Spec 101 (`OP-03`, `MA-20261214-101-AUDIT-R2` `RATIFICADO`).
+   - Spec 102 (`INFRA-01`, `MA-20261214-102-AUDIT` `RATIFICADO`, `1771 + 75` PASS) publicada en el commit HEAD.
+3. **Únicos ítems abiertos en `ROADMAP.md` (todos externos/físicos `[B]`):**
+   - `OP-01` (P0): inspección física / medición eléctrica AC de elevador E2 (M25/M26).
+   - `PERF-01` (P1): instrumentación AC/ambiente y métricas de pool por worker (Spec 095).
+   - `PERF-03` (P2): Spec 099 (piloto individual) bloqueada hasta evidencia física y autorización explícita.
+   - Opcional del operador: decidir si ejecutar `--action retention-apply` manual sobre las `13` copias liberables (`5,28 GiB`) identificadas en el dry-run de Spec 100.

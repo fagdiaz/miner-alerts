@@ -1,2 +1,3 @@
-# Dependencies for auxiliary metrics exporter container (Spec 025)
-prometheus-client==0.20.0
+# Auxiliary observability container dependencies (Spec 025 / 102)
+# tools/metrics_exporter.py uses Python 3.12 standard library only (http.server);
+# no third-party packages are required.
